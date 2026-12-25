@@ -213,8 +213,11 @@ def inference(
                 batch.clear()
 
     if batch:
-        batch_out = _segnet_inference.run(np.stack(batch, axis=0))
-        data.extend(batch_out)
+        # Filled up to the usual size: some other sizes end the process on macOS, because Metal
+        # lays them out in a texture that is higher than it allows
+        filled = np.zeros((batch_size, *batch[0].shape), dtype=batch[0].dtype)
+        filled[: len(batch)] = batch
+        data.extend(_segnet_inference.run(filled)[: len(batch)])
 
     eprint(f"Segnet Inference time: {perf_counter() - t0}; batch_size {batch_size}")
 
