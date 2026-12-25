@@ -9,6 +9,7 @@ from homr.debug import Debug
 from homr.image_utils import crop_image_and_return_new_top
 from homr.model import MultiStaff, Staff
 from homr.number_recognition import read_numbers
+from homr.octave_lines import OctaveLine, add_octave_shifts, assign_octave_lines
 from homr.point_mapping import PointMapping, chain, identity, undo_crop, undo_resize
 from homr.simple_logging import eprint
 from homr.staff_dewarping import StaffDewarping, dewarp_staff_image
@@ -236,6 +237,7 @@ def parse_staff_image(
     regions: StaffRegions,
     config: Config,
     page_to_input_image: PointMapping = identity,
+    octave_lines: list[tuple[OctaveLine, str, str]] | None = None,
 ) -> list[EncodedSymbol]:
     staff_image, transformed_staff, staff_to_page = prepare_staff_image(
         debug, index, staff, image, regions=regions
@@ -247,6 +249,12 @@ def parse_staff_image(
         center = _get_symbol_center(symbol)
         if center is not None:
             symbol.image_coordinates = page_to_input_image(staff_to_page(center))
+
+    def get_page_x(symbol: EncodedSymbol) -> float | None:
+        center = _get_symbol_center(symbol)
+        return None if center is None else staff_to_page(center)[0]
+
+    result = add_octave_shifts(result, octave_lines or [], get_page_x, staff.average_unit_size)
     if debug.debug:
         result_image = staff_image.copy()
         for i, symbol in enumerate(result):
@@ -384,6 +392,7 @@ def parse_staffs(
     i = 0
     results: dict[tuple[int, int], list[EncodedSymbol]] = {}
     regions = StaffRegions(staffs)
+    octave_lines = assign_octave_lines(image, staffs)
     for voice in range(number_of_voices):
         for staff_index, row in enumerate(staffs):
             if voice not in parts[staff_index]:
@@ -394,7 +403,14 @@ def parse_staffs(
                 continue
             staff = row.staffs[parts[staff_index].index(voice)]
             result_staff = parse_staff_image(
-                debug, i, staff, image, regions, config, page_to_input_image
+                debug,
+                i,
+                staff,
+                image,
+                regions,
+                config,
+                page_to_input_image,
+                octave_lines.get(id(staff)),
             )
             i += 1
             if len(result_staff) == 0:

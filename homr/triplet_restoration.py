@@ -15,6 +15,10 @@ before the notes it should lead to have started.
 So for every measure which does not make sense in this way, three notes in a row with
 the same plain note value are taken as a triplet if that leaves fewer places in the
 measure where a voice does not carry on.
+
+Where both hands play the same unmarked triplets no voice breaks off, but the measure is
+longer than its time signature. There the notes of one note value are taken as triplets
+if the measure then has exactly the length of its time signature.
 """
 
 import copy
@@ -47,6 +51,7 @@ _MIN_TRIPLETS_ON_A_PAGE = 3
 # with barlines which were not recognized. There is no measure to make sense of.
 _MAX_MEASURE_LENGTH = 2
 
+_METER = re.compile(r"timeSignature(\d+)/(\d+)$")
 _PLAIN = re.compile(r"(note|rest)_(4|8|16|32|64)$")
 
 
@@ -241,6 +246,41 @@ def _choose_triplets(measure: Measure, symbols: list[EncodedSymbol]) -> list[fro
     return chosen
 
 
+def _find_meters(symbols: list[EncodedSymbol]) -> list[Fraction | None]:
+    """The length of a measure by the time signature in force, for every measure."""
+    meters: list[Fraction | None] = [None]
+    for symbol in symbols:
+        match = _METER.match(symbol.rhythm)
+        if match is not None:
+            meters[-1] = Fraction(int(match[1]), int(match[2]))
+        elif "barline" in symbol.rhythm or "repeat" in symbol.rhythm:
+            meters.append(meters[-1])
+    return meters
+
+
+def _choose_triplets_by_meter(
+    measure: Measure, symbols: list[EncodedSymbol], meter: Fraction | None
+) -> list[frozenset[int]]:
+    """
+    Takes all notes of one note value as triplets if a measure which is too long
+    then has the length of its time signature.
+    """
+    if meter is None or _get_length(measure) <= meter:
+        return []
+    by_value: dict[str, set[int]] = {}
+    for chord in measure:
+        for _, _, index in chord:
+            match = _PLAIN.match(symbols[index].rhythm)
+            if match is not None:
+                by_value.setdefault(match[2], set()).add(index)
+    breaks = _count_breaks(measure)[0]
+    for indices in map(frozenset, by_value.values()):
+        length = max(end for _, notes in _play(measure, indices) for _, end in notes)
+        if length == meter and _count_breaks(measure, indices)[0] <= breaks:
+            return [indices]
+    return []
+
+
 def _note_value(symbols: list[EncodedSymbol], indices: frozenset[int]) -> str:
     return symbols[min(indices)].rhythm.split("_")[1]
 
@@ -257,7 +297,11 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     which were read as plain notes restored.
     """
     measures = _split_into_measures(symbols)
-    chosen = [_choose_triplets(measure, symbols) for measure in measures]
+    meters = _find_meters(symbols)
+    chosen = [
+        _choose_triplets(measure, symbols) or _choose_triplets_by_meter(measure, symbols, meter)
+        for measure, meter in zip(measures, meters, strict=True)
+    ]
     shown = _count_by_note_value(symbols, chosen)
     triplets = {
         index
