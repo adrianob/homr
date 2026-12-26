@@ -19,6 +19,7 @@ from homr.simple_logging import eprint
 from homr.staff_dewarping import StaffDewarping, dewarp_staff_image
 from homr.staff_parsing_tromr import parse_staff_tromr
 from homr.staff_regions import StaffRegions
+from homr.staffs_apart import time_staffs_apart
 from homr.system_repair import _layout
 from homr.transformer.configs import Config, default_config
 from homr.transformer.vocabulary import EncodedSymbol, remove_duplicated_symbols
@@ -371,7 +372,7 @@ def _measure_rests_like(
 
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
-    symbols = separate_sixteenths(remove_duplicated_symbols(symbols))
+    symbols = time_staffs_apart(separate_sixteenths(remove_duplicated_symbols(symbols)))
     return restore_duplets(restore_unmarked_triplets(symbols))
 
 

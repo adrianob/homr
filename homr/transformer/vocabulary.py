@@ -752,17 +752,24 @@ def _remove_tuplets(measure: list[list[EncodedSymbol]]) -> list[list[EncodedSymb
     return [[symbol.remove_tuplet() for symbol in chord] for chord in measure]
 
 
+_TIME_SIGNATURE = re.compile(r"timeSignature(\d+)/(\d+)$")
+
+
 def _fix_over_eager_tuplets(chords: list[list[EncodedSymbol]]) -> list[list[EncodedSymbol]]:
     """
     The transformer tends to add too many tuplets, so we remove them
-    where a measure which is too short then has the usual length.
+    from measures which are too short, unless these are too long without them. Before the first
+    time signature of a page the usual length of its measures counts.
     """
     measures = _group_into_measures(chords)
     mean = _get_typical_duration_of_measures(measures)
     result = []
     for i, measure in enumerate(measures):
+        for symbol in (symbol for chord in measure for symbol in chord):
+            if signature := _TIME_SIGNATURE.match(symbol.rhythm):
+                mean = Fraction(int(signature[1]), int(signature[2]))
         without = _remove_tuplets(measure)
-        if _get_duration_of_measure(measure) < mean == _get_duration_of_measure(without):
+        if _get_duration_of_measure(measure) < mean >= _get_duration_of_measure(without):
             eprint("Removing tuplets from measure #", i + 1)
             result.append(without)
         else:

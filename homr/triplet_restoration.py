@@ -339,6 +339,16 @@ def _find_meters(symbols: list[EncodedSymbol]) -> list[Fraction | None]:
     return meters
 
 
+def estimate_meters(
+    measures: list[Measure], symbols: list[EncodedSymbol]
+) -> list[Fraction | None]:
+    """The length of every measure by its time signature, or by what the measures before the
+    first one can have: a page can start within a piece, and change its meter later."""
+    meters = _find_meters(symbols)
+    unknown = sum(1 for meter in meters if meter is None)
+    return [_estimate_meter(measures[:unknown], symbols)] * unknown + meters[unknown:]
+
+
 def _correct_meters(
     meters: list[Fraction | None], lengths: list[Fraction]
 ) -> list[Fraction | None]:
@@ -590,10 +600,7 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     which were read as plain notes restored.
     """
     measures = _split_into_measures(symbols)
-    meters = _find_meters(symbols)
-    # A page can start within a piece, and change its meter later
-    unknown = sum(1 for meter in meters if meter is None)
-    meters[:unknown] = [_estimate_meter(measures[:unknown], symbols)] * unknown
+    meters = estimate_meters(measures, symbols)
     usual = _correct_meters(meters, [_get_length(measure) for measure in measures])
     plain = [
         _find_plain_notes(measure, meter or length)

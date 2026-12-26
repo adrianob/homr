@@ -208,6 +208,28 @@ barline . . . . ."""
         result = remove_duplicated_symbols(read_token_lines(lines))
         self.assertEqual([s.rhythm for s in result].count("note_12"), 9)
 
+    def test_triplets_go_if_the_measure_is_nearer_to_its_length_without_them(self) -> None:
+        """Debussy, Clair de lune, measure 15: duplets in 9/8 which were read as triplets"""
+        full = [*["note_8 C5 _ _ _ upper"] * 9, "barline . . . . ."]
+        short = [*["note_12 C5 _ _ _ upper"] * 8, "barline . . . . ."]
+        lines = ["clef_G2 _ _ _ _ upper", *full, *short, *full]
+        result = remove_duplicated_symbols(read_token_lines(lines))
+        self.assertEqual([s.rhythm for s in result].count("note_12"), 0)
+
+    def test_a_printed_time_signature_tells_which_measures_are_too_short(self) -> None:
+        """Most measures may be misread, as in Schumann, Of Foreign Lands, or Clair de lune"""
+        long = [*["note_8 C5 _ _ _ upper"] * 6, "barline . . . . ."]
+        triplets = [*["note_12 C5 _ _ _ upper"] * 6, "barline . . . . ."]
+        lines = ["clef_G2 _ _ _ _ upper", "timeSignature2/4 . . . . .", *long, *triplets, *long]
+        result = remove_duplicated_symbols(read_token_lines(lines))
+        self.assertEqual([s.rhythm for s in result].count("note_12"), 6)
+
+        full = ["note_1 C5 _ _ _ upper", "barline . . . . ."]
+        duplets = ["rest_8 _ _ _ _ upper", *["note_12 C5 _ _ _ upper"] * 8, "barline . . . . ."]
+        lines = ["clef_G2 _ _ _ _ upper", "timeSignature9/8 . . . . .", *full, *duplets, *full]
+        result = remove_duplicated_symbols(read_token_lines(lines))
+        self.assertEqual([s.rhythm for s in result].count("note_12"), 0)
+
     def test_only_keep_lower_staff_if_there_is_a_clef(self) -> None:
         tokens = [
             EncodedSymbol("clef_G2", "_", "_", "_", "_", "upper"),
