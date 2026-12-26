@@ -73,11 +73,13 @@ def group_into_chords(voice: list[EncodedSymbol]) -> list[SymbolChord]:
     return groups
 
 
-def _set_start_times(groups: list[SymbolChord], join_voices: bool = False) -> None:
+def _set_start_times(
+    groups: list[SymbolChord], join_voices: bool = False, voices_wait: bool = True
+) -> None:
     """
     Tokens say which notes start together, not when. A group starts when the earliest
     still-sounding note ends (that is how training data is grouped), but not before the
-    earlier notes of its own positions (voices) have ended.
+    earlier notes of its own positions (voices) have ended, unless voices_wait is False.
     """
     time = Fraction(0)
     sounding: list[Fraction] = []
@@ -91,7 +93,8 @@ def _set_start_times(groups: list[SymbolChord], join_voices: bool = False) -> No
             group.symbols = _join_free_voice(group.symbols, time, voice_free)
         timed = group.timed() if group.is_notes() else []
         free = max((voice_free.get(s.position, Fraction(0)) for s in timed), default=Fraction(0))
-        time = max(time, free)
+        if voices_wait:
+            time = max(time, free)
         sounding = [end for end in sounding if end > time]
         group.start = time
         if not timed:
@@ -137,8 +140,9 @@ def _join_free_voice(
 
 def _correct_voices(groups: list[SymbolChord]) -> None:
     """
-    Corrects the voices of single notes in the measures which are too long because of them:
-    only where the measure gets the length which most measures have.
+    Corrects the measures which are too long because of the voices of their notes: only where
+    the measure gets the length which most measures have. Either single notes were given to the
+    wrong voice, or a staff has more than two and lines which sound together share one.
     """
     measures: list[list[SymbolChord]] = [[]]
     for group in groups:
@@ -152,11 +156,13 @@ def _correct_voices(groups: list[SymbolChord]) -> None:
     for measure in measures:
         if _measure_length(measure) <= usual:
             continue
-        corrected = [SymbolChord(group.symbols) for group in measure]
-        _set_start_times(corrected, join_voices=True)
-        if _measure_length(corrected) == usual:
-            for group, other in zip(measure, corrected, strict=True):
-                group.symbols, group.start = other.symbols, other.start
+        for change in ({"join_voices": True}, {"voices_wait": False}):
+            corrected = [SymbolChord(group.symbols) for group in measure]
+            _set_start_times(corrected, **change)
+            if _measure_length(corrected) == usual:
+                for group, other in zip(measure, corrected, strict=True):
+                    group.symbols, group.start = other.symbols, other.start
+                break
 
 
 def _measure_length(measure: list[SymbolChord]) -> Fraction:
