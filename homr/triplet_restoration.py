@@ -410,7 +410,8 @@ def _find_staff_of_triplets(
     if meter is None:
         return None
     before = _count_breaks(measure)
-    if before[0] == 0 or _get_length(measure) > _MAX_MEASURE_LENGTH:
+    # Triplets read as plain notes take half as long again
+    if before[0] == 0 or _get_length(measure) > max(_MAX_MEASURE_LENGTH, meter * 3 / 2):
         return None
     for staff in sorted({voice for chord in measure for voice, _, _ in chord}):
         chords = [[index for v, _, index in chord if v == staff] for chord in measure]

@@ -175,6 +175,35 @@ def test_a_longer_note_of_a_second_voice_above_the_triplets_stays() -> None:
     assert _left_hand(*[bar] * 3) == expected * 3
 
 
+def test_a_hand_of_triplets_in_a_bar_of_two_whole_notes() -> None:
+    """Schubert, Impromptu in G flat: read as eighths the triplets take three whole notes."""
+    under = "note_{} C3 _ _ _ lower&note_{} C2 _ _ _ lower2"
+    plain = "note_8 E3 _ _ _ lower"
+    run = "note_16 {} _ _ _ lower2"
+    long = [plain] * 5
+    bar = "\n".join(
+        [
+            f"note_1 C5 _ _ _ upper&{under.format(8, '2.')}",
+            *[plain] * 8,
+            f"{plain}&{run.format('D2')}",
+            run.format("E2"),
+            plain,
+            run.format("F2"),
+            plain,
+            run.format("G2"),
+            f"note_2 C5 _ _ _ upper&{under.format(8, 2)}",
+            *long,
+            f"note_2 B4 _ _ _ upper&{under.format(8, 2)}",
+            *long,
+            BARLINE,
+        ]
+    )
+    lines = "\n".join((HEADER.format("4/2"), *[bar] * 3)).split("\n")
+    result = restore_unmarked_triplets(read_token_lines(lines))
+    left = [s.rhythm for s in result if s.position == "lower" and s.rhythm.startswith("note")]
+    assert left == ["note_12"] * 72
+
+
 def test_too_many_misread_notes_are_no_evidence() -> None:
     values = [8, 8, 16, 8, 16, 4, 8, 4, 16, 8, 16, 8]
     assert _left_hand(*[_four_against_three(*values)] * 3) != ["note_12"] * 36

@@ -432,6 +432,10 @@ def kern_to_symbol_duration(kern: str) -> SymbolDuration:
         return SymbolDuration(base_duration, dots, actual_notes, normal_notes, normal_notes)
 
 
+# The two voices of a staff
+OTHER_VOICE = {"upper": "upper2", "upper2": "upper", "lower": "lower2", "lower2": "lower"}
+
+
 class EncodedSymbol:
     """
     A musical symbol split into the different decoder branches.
@@ -493,6 +497,11 @@ class EncodedSymbol:
     def change_lift(self, lift: str) -> "EncodedSymbol":
         result = copy.copy(self)
         result.lift = lift
+        return result
+
+    def in_position(self, position: str) -> "EncodedSymbol":
+        result = copy.copy(self)
+        result.position = position
         return result
 
     def to_upper_position(self) -> "EncodedSymbol":
@@ -651,20 +660,26 @@ def _remove_redudant_clefs_keys_and_time_signatures(
 
 
 def _remove_duplicated_piches(chord: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """
+    A head read twice with the same length is one note. With a plain length and that of a triplet
+    it belongs to two voices.
+    """
     if len(chord) <= 1 or not chord[0].rhythm.startswith(("note", "rest")):
         return chord
     by_pitch: dict[str, EncodedSymbol] = {}
-    order_of_appearance = []
     for symbol in chord:
         key = symbol.pitch + " " + symbol.position
-        if key in by_pitch:
-            if symbol.get_duration().fraction > by_pitch[key].get_duration().fraction:
-                by_pitch[symbol.pitch] = symbol
-        else:
+        if key not in by_pitch:
             by_pitch[key] = symbol
-            order_of_appearance.append(key)
-
-    return [by_pitch[s] for s in order_of_appearance]
+            continue
+        short, long = sorted((by_pitch[key], symbol), key=lambda s: s.get_duration().fraction)
+        other = OTHER_VOICE.get(symbol.position)
+        if other and short.is_tuplet() and not long.is_tuplet():
+            by_pitch[key] = short
+            by_pitch.setdefault(symbol.pitch + " " + other, long.in_position(other))
+        elif long.get_duration().fraction > short.get_duration().fraction:
+            by_pitch[key] = long
+    return list(by_pitch.values())
 
 
 def _group_into_chords(symbols: list[EncodedSymbol]) -> list[list[EncodedSymbol]]:

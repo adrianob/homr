@@ -115,6 +115,18 @@ barline . . . . ."""
         self.maxDiff = None
         self.assertEqual(token_lines_to_str(result), expected)
 
+    def test_a_head_read_with_two_lengths_belongs_to_two_voices(self) -> None:
+        """Brahms, Intermezzo op. 118 no. 2, measure 65: a quarter is the first of a triplet too"""
+        for pair in ("note_4 E4 _ _ _ lower&note_12 E4", "note_12 E4 _ _ _ lower&note_4 E4"):
+            lines = ["clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower", f"{pair} _ _ _ lower"]
+            result = remove_duplicated_symbols(read_token_lines(lines))
+            voices = {s.rhythm: s.position for s in result if s.rhythm.startswith("note")}
+            self.assertEqual(voices, {"note_4": "lower2", "note_12": "lower"})
+
+    def test_a_head_read_twice_with_one_length_is_one_note(self) -> None:
+        tokens = read_token_lines(["note_4 E4 _ _ _ lower&note_4 E4 _ _ _ lower"])
+        self.assertEqual(len(remove_duplicated_symbols(tokens)), 1)
+
     def test_durations(self) -> None:
         self.assertEqual(get_duration("note_0"), Fraction(1))
         self.assertEqual(get_duration("note_1"), Fraction(1))

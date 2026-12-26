@@ -10,7 +10,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from homr.transformer.vocabulary import EncodedSymbol, sort_token_chords
+from homr.transformer.vocabulary import OTHER_VOICE, EncodedSymbol, sort_token_chords
 
 TimeSignature = tuple[str, str]
 
@@ -107,9 +107,6 @@ def _set_start_times(
         sounding = [end for end in sounding if end > time]
 
 
-_OTHER_VOICE = {"upper": "upper2", "upper2": "upper", "lower": "lower2", "lower2": "lower"}
-
-
 def _join_free_voice(
     symbols: list[EncodedSymbol], time: Fraction, voice_free: dict[str, Fraction]
 ) -> list[EncodedSymbol]:
@@ -124,7 +121,7 @@ def _join_free_voice(
     }
     result = []
     for symbol in symbols:
-        other = _OTHER_VOICE.get(symbol.position)
+        other = OTHER_VOICE.get(symbol.position)
         if (
             other is not None
             and symbol.rhythm.startswith("note")
