@@ -22,9 +22,13 @@ def _page(figure: str | None = "8", dash: int = 3, hidden: range = range(0)) -> 
     return page
 
 
+def _staff_at(y: float) -> MultiStaff:
+    lines = [y + i * UNIT for i in range(5)]
+    return MultiStaff([Staff([StaffPoint(float(x), lines, 0) for x in range(50, 960, 10)])], [])
+
+
 def _staffs() -> list[MultiStaff]:
-    lines = [250.0 + i * UNIT for i in range(5)]
-    return [MultiStaff([Staff([StaffPoint(float(x), lines, 0) for x in range(50, 960, 10)])], [])]
+    return [_staff_at(250.0)]
 
 
 def test_dotted_and_dashed_lines_are_found() -> None:
@@ -37,6 +41,19 @@ def test_dotted_and_dashed_lines_are_found() -> None:
 def test_a_slur_across_the_line_does_not_end_it() -> None:
     [line] = find_octave_lines(_page(hidden=range(400, 460)), UNIT)
     assert line.end > 650
+
+
+def test_an_8_with_a_pedal_line_through_it_is_known_from_another_line() -> None:
+    crossed = _page(figure="8va")
+    cv2.line(crossed, (60, 142), (930, 142), 0, 2)
+    assert [line.has_figure for line in find_octave_lines(crossed, UNIT)] == [False]
+    both = np.vstack([_page(figure="8va"), crossed])
+    assert [line.has_figure for line in find_octave_lines(both, UNIT)] == [True, True]
+
+
+def test_dashes_after_a_word_are_no_octave_line_even_if_another_line_is() -> None:
+    both = np.vstack([_page(figure="8va"), _page(figure="rit")])
+    assert [line.has_figure for line in find_octave_lines(both, UNIT)] == [True, False]
 
 
 def _shifted(symbols: list[EncodedSymbol], page: NDArray, x: dict[str, float]) -> list[str]:
@@ -107,6 +124,22 @@ def test_a_line_above_a_staff_is_8va() -> None:
 
 def _note(pitch: str, position: str = "upper") -> EncodedSymbol:
     return EncodedSymbol("note_4", pitch, "_", "_", "_", position)
+
+
+def _between(staff_above: float, staff_below: float) -> tuple[str, str]:
+    """Where the line of a page belongs which has staffs this many units above and below it."""
+    y = find_octave_lines(_page(), UNIT)[0].y
+    staffs = [_staff_at(y - (staff_above + 4) * UNIT), _staff_at(y + staff_below * UNIT)]
+    lines = assign_octave_lines(_page(), staffs)
+    for name, staff in zip(("above", "below"), staffs, strict=True):
+        for _, _, token in lines.get(id(staff.staffs[0]), []):
+            return name, token
+    raise AssertionError("not assigned")
+
+
+def test_a_line_between_two_systems_belongs_to_the_high_notes_below_it() -> None:
+    assert _between(3, 7.5) == ("below", "octaveShift_8va")
+    assert _between(3, 9.8) == ("above", "octaveShift_8vb")
 
 
 def test_only_covered_notes_are_shifted() -> None:

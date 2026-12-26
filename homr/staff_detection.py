@@ -389,7 +389,9 @@ def connect_staff_lines(
             last_cleanup_at_x = x
 
         is_short_line = current_staff_line.box[1][0] < constants.is_short_line(unit_size)
-        if is_short_line:
+        # Specks at the corners of symbols, which point at the lines of another staff
+        is_steep = abs(current_staff_line.angle) > constants.max_angle_of_staff_line
+        if is_short_line or is_steep:
             continue
         connected = False
         for active_line in active_lines_to_check:

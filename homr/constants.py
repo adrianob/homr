@@ -41,5 +41,8 @@ staff_position_tolerance = 50
 
 max_angle_for_lines_to_be_parallel = 10
 
+# Steeper pieces are no part of a staff line, even on a warped photo
+max_angle_of_staff_line = 30
+
 
 NOTEHEAD_SIZE_RATIO = 1.285714  # width/height

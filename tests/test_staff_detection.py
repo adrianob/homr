@@ -98,6 +98,17 @@ class TestStaffDetection(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].staff_fragments, [lines[1], lines[0], lines[2]])
 
+    def test_a_steep_speck_does_not_connect_to_a_staff_line(self) -> None:
+        def piece(x: float, y: float, size: tuple[float, float], angle: float) -> RotatedBoundingBox:
+            return RotatedBoundingBox(((x, y), size, angle), np.array([]), 0)
+
+        line = piece(100, 253, (200, 4), 0)
+        # The corner of a symbol of the staff below. Along its own direction it meets the line.
+        speck = piece(240, 288, (4, 8), 45)
+        after = piece(270, 254, (60, 4), 1)
+        [connected] = connect_staff_lines([line, speck, after], 16)
+        self.assertEqual(connected.staff_fragments, [line, after])
+
     def test_find_horizontal_lines_without_lines(self) -> None:
         empty = np.zeros((200, 20), dtype=np.uint8)
         self.assertEqual([], find_horizontal_lines(empty, 10))

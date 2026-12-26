@@ -36,13 +36,17 @@ _MIN_MARKS_WITHOUT_FIGURE = 6
 # How far the spacing of the marks may be from their median spacing
 _SPACING_TOLERANCE = 0.4
 # How far from the staff a line may be, and how much closer a staff above the line must
-# be than the one below it: a line belongs to the staff below, unless it is an 8vb
+# be than the one below it: a line belongs to the staff below, unless it is an 8vb. High
+# notes keep a line far from its own staff, and close to the staff above in a dense page.
 _REACH = 10
-_PREFER_BELOW = 3
+_PREFER_BELOW = 6
 # The figure at the start of the line
 _FIGURE_HEIGHT = (0.8, 3.0)
 _FIGURE_DISTANCE = 5.0
 _HOLES_IN_AN_8 = 2
+# How well a figure must match the one of another line of the page, and how far off it may be
+_SAME_FIGURE = 0.7
+_FIGURE_SLACK = 0.5
 # How far left of the first visible mark the transformer may report the start
 _HIDDEN_START = 10
 # The longest distance between the first and the last note under a line which can be overlooked
@@ -103,10 +107,24 @@ def _is_an_8(component: NDArray) -> bool:
     return sum(1 for h in hierarchy[0] if h[3] >= 0) == _HOLES_IN_AN_8
 
 
+def _looks_like(ink: NDArray, figure: tuple[int, int, int, int], x: int, y: int, unit: float) -> bool:
+    """If the figure is at this place too, whatever else runs through it there."""
+    left, top, w, h = figure
+    pattern = ink[top : top + h, left : left + w]
+    slack = max(1, round(_FIGURE_SLACK * unit))
+    if x < slack or y < slack:
+        return False
+    place = ink[y - slack : y + h + slack, x - slack : x + w + slack]
+    if place.shape[0] < h or place.shape[1] < w:
+        return False
+    return float(cv2.matchTemplate(place, pattern, cv2.TM_CCOEFF_NORMED).max()) >= _SAME_FIGURE
+
+
 def find_octave_lines(gray: NDArray, unit: float) -> list[OctaveLine]:
     """
     The rows of dots or dashes on a page. Those which start with an 8 are octave lines, the
-    others can be, e.g. if a slur runs through the 8.
+    others can be, e.g. if a slur runs through the 8. If another line of the page has a clear 8,
+    it shows what to look for there.
     """
     ink = _ink(gray, unit)
     _, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
@@ -122,6 +140,7 @@ def find_octave_lines(gray: NDArray, unit: float) -> list[OctaveLine]:
                 figures.append((x, y, w, h))
     marks.sort(key=lambda mark: mark.left)
     lines: list[OctaveLine] = []
+    clear: list[tuple[tuple[int, int, int, int], _Mark]] = []
     for x, y, w, h in sorted(figures):
         best: list[_Mark] = []
         for i, mark in enumerate(marks):
@@ -134,10 +153,26 @@ def find_octave_lines(gray: NDArray, unit: float) -> list[OctaveLine]:
                 best = row
         if best:
             _add_line(lines, OctaveLine(float(x), best[-1].right, best[0].y, True), unit)
+            clear.append(((x, y, w, h), best[0]))
     for i, mark in enumerate(marks):
         row = _follow(mark, marks[i + 1 :], unit)
         if len(row) >= _MIN_MARKS_WITHOUT_FIGURE and _is_even(row):
-            _add_line(lines, OctaveLine(mark.left, row[-1].right, mark.y, False), unit)
+            start = next(
+                (
+                    x
+                    for figure, first in clear
+                    if _looks_like(
+                        ink,
+                        figure,
+                        x := round(mark.left - first.left) + figure[0],
+                        round(mark.y - first.y) + figure[1],
+                        unit,
+                    )
+                ),
+                None,
+            )
+            left = mark.left if start is None else float(start)
+            _add_line(lines, OctaveLine(left, row[-1].right, mark.y, start is not None), unit)
     return lines
 
 
