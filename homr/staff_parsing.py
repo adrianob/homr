@@ -6,6 +6,7 @@ import numpy as np
 
 from homr import constants
 from homr.debug import Debug
+from homr.dotted_over_triplet import separate_sixteenths
 from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
 from homr.ledger_lines import MARGIN, correct_far_notes, find_reach, get_staff_space
@@ -370,7 +371,8 @@ def _measure_rests_like(
 
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
-    return restore_duplets(restore_unmarked_triplets(remove_duplicated_symbols(symbols)))
+    symbols = separate_sixteenths(remove_duplicated_symbols(symbols))
+    return restore_duplets(restore_unmarked_triplets(symbols))
 
 
 def parse_staffs(
