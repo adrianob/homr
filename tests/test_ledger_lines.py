@@ -123,6 +123,14 @@ class TestCorrectFarNotes(unittest.TestCase):
         chord = [note("G2", 301, y=BOTTOM), EncodedSymbol("chord"), note("A2", 301)]
         self.assertEqual(read(build_page(6), *chord), ["G2_", "B0_"])
 
+    def test_lines_a_bit_further_apart_than_measured(self) -> None:
+        page = build_page(0)
+        for i in range(1, 7):
+            last = BOTTOM + round(i * UNIT * 1.05)
+            page[last, 289:313] = 0
+        cv2.ellipse(page, (301, last), (8, 5), -20, 0, 360, (0,), -1)
+        self.assertEqual(read(page, note("D1", 301)), ["B0_"])
+
     def test_keeps_an_accidental_which_was_read(self) -> None:
         self.assertEqual(read(build_page(6), note("D1", 301, "b")), ["B0b"])
 

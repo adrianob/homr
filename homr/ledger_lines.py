@@ -81,8 +81,9 @@ def _count_lines(
     dashes: NDArray, staff: Staff, unit: float, line: int, direction: int
 ) -> tuple[NDArray, NDArray, NDArray]:
     """
-    For every column of the page along the staff: its x position, the y position of the outer
-    line of the staff and the number of ledger lines which follow each other from there.
+    For every column of the page along the staff: its x position, the number of ledger lines
+    which follow each other from the outer line of the staff, and the y position of the last
+    of them. It goes from line to line, so that a small error in the unit doesn't add up.
     """
     height, width = dashes.shape
     x = np.arange(max(0, int(staff.min_x)), min(width, int(staff.max_x) + 1))
@@ -90,21 +91,27 @@ def _count_lines(
     tolerance = max(1, round(0.15 * unit))
     in_a_row = np.ones(len(x), dtype=bool)
     counts = np.zeros(len(x), dtype=int)
+    nearest_first = sorted(range(-tolerance, tolerance + 1), key=abs)
     for i in range(1, _MAX_LEDGER_LINES + 1):
-        at = np.round(y + direction * i * unit).astype(int)
+        expected = np.round(y + direction * unit).astype(int)
         found = np.zeros(len(x), dtype=bool)
-        for offset in range(-tolerance, tolerance + 1):
-            inside = (at + offset >= 0) & (at + offset < height)
-            found |= inside & dashes[np.clip(at + offset, 0, height - 1), x]
+        at = expected.copy()
+        for offset in nearest_first:
+            row = expected + offset
+            inside = (row >= 0) & (row < height)
+            here = ~found & inside & dashes[np.clip(row, 0, height - 1), x]
+            at[here] = row[here]
+            found |= here
         in_a_row &= found
         if not in_a_row.any():
             break
         counts[in_a_row] = i
-    return x, y, counts
+        y[in_a_row] = at[in_a_row]
+    return x, counts, y
 
 
 def _reach(dashes: NDArray, staff: Staff, unit: float, line: int, direction: int) -> float:
-    count = int(_count_lines(dashes, staff, unit, line, direction)[2].max(initial=0))
+    count = int(_count_lines(dashes, staff, unit, line, direction)[1].max(initial=0))
     return (count + _ROOM_FOR_NOTE) * unit if count > MARGIN else 0
 
 
@@ -124,7 +131,7 @@ def correct_far_notes(
     bottom_position = "lower" if staff.is_grandstaff else "upper"
     pitches: dict[int, tuple[str, str]] = {}
     for position, line, direction in (("upper", 0, -1), (bottom_position, -1, 1)):
-        x, y, counts = _count_lines(dashes, staff, unit, line, direction)
+        x, counts, last_lines = _count_lines(dashes, staff, unit, line, direction)
         if counts.max(initial=0) <= MARGIN:
             continue
         for indices, clef, key in _chords(symbols, position):
@@ -137,14 +144,17 @@ def correct_far_notes(
                 seen, key=lambda i: (direction * seen[i][1], -direction * _step(symbols[i].pitch))
             )
             symbol, center = symbols[index], seen[index]
-            if direction * (center[1] - np.interp(center[0], x, y)) < _MIN_DISTANCE * unit:
+            line_of_staff = np.interp(
+                center[0], [p.x for p in staff.grid], [p.y[line] for p in staff.grid]
+            )
+            if direction * (center[1] - line_of_staff) < _MIN_DISTANCE * unit:
                 continue
             near = np.abs(x - center[0]) <= unit
             count = int(counts[near].max(initial=0))
             if count <= MARGIN:
                 continue
             at = np.flatnonzero(near & (counts == count))
-            last_line = y[at[len(at) // 2]] + direction * count * unit
+            last_line = last_lines[at[len(at) // 2]]
             hangs = _is_head(ink, last_line + direction * 0.7 * unit, x[at[0]], x[at[-1]], unit)
             name = _name(edge - direction * (2 * count + hangs))
             if name != symbol.pitch:
