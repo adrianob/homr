@@ -78,3 +78,30 @@ def test_triplets_which_fill_the_bar_come_before_those_which_only_help() -> None
     left = "note_8 C5 _ _ _ upper&note_4 C3 _ _ _ lower\n" + "\n".join(["note_8 C5 _ _ _ upper"] * 2)
     bar = "\n".join([left, *[BOTH_HANDS.format(8)] * 9, BARLINE])
     assert _values("4/4", *[bar] * 3) == [["note_12"] * 12] * 3
+
+
+BASS_UNDER_TRIPLET = """note_12 C4 _ _ _ upper&note_{} C3 _ _ _ upper2
+note_12 E4 _ _ _ upper
+rest_8 _ _ _ _ upper2
+note_12 G4 _ _ _ upper"""
+
+
+def _rhythms(meter: str, *beats: str) -> list[str]:
+    lines = "\n".join((HEADER.format(meter), *beats, BARLINE)).split("\n")
+    symbols = restore_unmarked_triplets(read_token_lines(lines))
+    return [s.rhythm for s in symbols if s.position == "upper2"]
+
+
+def test_a_plain_bass_note_under_a_triplet_is_not_part_of_it() -> None:
+    assert _rhythms("2/4", *[BASS_UNDER_TRIPLET.format(12)] * 2) == ["note_8", "rest_8"] * 2
+
+
+def test_a_measure_which_fits_keeps_its_triplets() -> None:
+    assert _rhythms("2/4", *[BASS_UNDER_TRIPLET.format(8)] * 2) == ["note_8", "rest_8"] * 2
+    lines = "\n".join(["note_12 C4 _ _ _ upper"] * 3 + ["note_8 C4 _ _ _ upper"] * 2)
+    symbols = read_token_lines("\n".join((HEADER.format("2/4"), lines, BARLINE)).split("\n"))
+    assert [s.rhythm for s in restore_unmarked_triplets(symbols)] == [s.rhythm for s in symbols]
+
+
+def test_plain_notes_which_do_not_make_the_measure_fit_stay() -> None:
+    assert _rhythms("3/4", *[BASS_UNDER_TRIPLET.format(12)] * 2) == ["note_12", "rest_8"] * 2

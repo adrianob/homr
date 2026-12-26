@@ -19,6 +19,9 @@ measure where a voice does not carry on.
 Where both hands play the same unmarked triplets no voice breaks off, but the measure is
 longer than its time signature. There the notes of one note value are taken as triplets
 if the measure then has exactly the length of its time signature.
+
+The other way round, a plain bass note printed under the first note of a triplet is often
+read as part of it.
 """
 
 import copy
@@ -66,6 +69,16 @@ def _as_triplet(symbol: EncodedSymbol) -> EncodedSymbol:
         return symbol
     result = copy.copy(symbol)
     result.rhythm = f"{match[1]}_{int(match[2]) * 3 // 2}"
+    result._duration = None
+    return result
+
+
+def _as_plain(symbol: EncodedSymbol) -> EncodedSymbol:
+    match = _TRIPLET.match(symbol.rhythm)
+    if match is None:
+        return symbol
+    result = copy.copy(symbol)
+    result.rhythm = f"note_{int(match[1]) * 2 // 3}"
     result._duration = None
     return result
 
@@ -139,6 +152,36 @@ def _count_breaks(measure: Measure, triplets: frozenset[int] = frozenset()) -> t
                 breaks += 1
                 size += end_of_measure - end
     return breaks, size
+
+
+def _find_plain_notes(measure: Measure, meter: Fraction | None) -> frozenset[int]:
+    """
+    A bass note under the first note of a triplet is often read as a member of it. It isn't if
+    a plain rest or note of the same value follows it in its voice, and the measure then has
+    the length of its time signature.
+    """
+    if meter is None or _get_length(measure) == meter:
+        return frozenset()
+    voices: dict[str, list[tuple[Fraction, int]]] = {}
+    for chord in measure:
+        for voice, duration, index in chord:
+            voices.setdefault(voice, []).append((duration, index))
+    plain = frozenset(
+        index
+        for notes in voices.values()
+        for (duration, index), (following, _) in itertools.pairwise(notes)
+        if duration.denominator % 3 == 0 and following == duration * 3 / 2
+    )
+    as_plain = _with_plain_notes(measure, plain)
+    fits = _get_length(as_plain) == meter and _count_breaks(as_plain) < _count_breaks(measure)
+    return plain if fits else frozenset()
+
+
+def _with_plain_notes(measure: Measure, plain: frozenset[int]) -> Measure:
+    return [
+        [(v, duration * 3 / 2 if index in plain else duration, index) for v, duration, index in c]
+        for c in measure
+    ]
 
 
 def _get_length(measure: Measure, triplets: frozenset[int] = frozenset()) -> Fraction:
@@ -342,6 +385,12 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     """
     measures = _split_into_measures(symbols)
     meters = _find_meters(symbols)
+    usual = _correct_meters(meters, [_get_length(measure) for measure in measures])
+    plain = [
+        _find_plain_notes(measure, meter or length)
+        for measure, meter, length in zip(measures, meters, usual, strict=True)
+    ]
+    measures = [_with_plain_notes(m, notes) for m, notes in zip(measures, plain, strict=True)]
     chosen = _choose_by_breaks_or_meter(measures, symbols, meters)
     lengths = [
         _get_length(measure, frozenset().union(*triplets))
@@ -356,4 +405,12 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
         if shown[_note_value(symbols, indices)] >= _MIN_TRIPLETS_ON_A_PAGE
         for index in indices
     }
-    return [_as_triplet(symbol) if i in triplets else symbol for i, symbol in enumerate(symbols)]
+    not_in_triplet = frozenset().union(*plain)
+    return [
+        _as_triplet(symbol)
+        if i in triplets
+        else _as_plain(symbol)
+        if i in not_in_triplet
+        else symbol
+        for i, symbol in enumerate(symbols)
+    ]
