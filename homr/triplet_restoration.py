@@ -109,12 +109,16 @@ def _as_plain(symbol: EncodedSymbol) -> EncodedSymbol:
     return result
 
 
+def _ends_measure(chord: list[EncodedSymbol]) -> bool:
+    return "barline" in chord[0].rhythm or "repeat" in chord[0].rhythm
+
+
 def _split_into_measures(symbols: list[EncodedSymbol]) -> list[Measure]:
     index_of = {id(symbol): i for i, symbol in enumerate(symbols)}
     measures: list[Measure] = [[]]
     for chord in sort_token_chords(symbols):
         rhythm = chord[0].rhythm
-        if "barline" in rhythm or "repeat" in rhythm:
+        if _ends_measure(chord):
             measures.append([])
         elif rhythm.startswith(("note", "rest")) and not rhythm.endswith("m"):
             measures[-1].append(
@@ -324,11 +328,10 @@ def _choose_triplets(measure: Measure, symbols: list[EncodedSymbol]) -> list[fro
 def _find_meters(symbols: list[EncodedSymbol]) -> list[Fraction | None]:
     """The length of a measure by the time signature in force, for every measure."""
     meters: list[Fraction | None] = [None]
-    for symbol in symbols:
-        match = _METER.match(symbol.rhythm)
-        if match is not None:
+    for chord in sort_token_chords(symbols):
+        for match in filter(None, (_METER.match(symbol.rhythm) for symbol in chord)):
             meters[-1] = Fraction(int(match[1]), int(match[2]))
-        elif "barline" in symbol.rhythm or "repeat" in symbol.rhythm:
+        if _ends_measure(chord):
             meters.append(meters[-1])
     return meters
 

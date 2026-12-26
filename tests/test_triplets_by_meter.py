@@ -195,3 +195,9 @@ def test_without_a_time_signature_full_left_hands_tell_the_length() -> None:
     result = restore_unmarked_triplets(read_token_lines(lines))
     left = [s.rhythm for s in result if s.position == "lower" and s.rhythm.startswith("note")]
     assert set(left) == {"note_12"}
+
+
+def test_a_barline_read_as_part_of_a_chord_does_not_stop_the_reading() -> None:
+    chord = BOTH_HANDS.format(4)
+    bars = [_bar(4, 4), "\n".join([chord] * 3 + [f"{chord}&{BARLINE}"]), _bar(4, 4)]
+    assert _values("4/4", *bars)[0] == ["note_4"] * 4
