@@ -289,20 +289,32 @@ class Staff(DebugDrawable):
         return True
 
     def merge(self, other: "Staff") -> "Staff":
-        grid_a: dict[int, StaffPoint] = {}
-        for p in self.grid:
-            grid_a[int(round(p.x))] = p
-        grid_b: dict[int, StaffPoint] = {}
-        for p in other.grid:
-            grid_b[int(round(p.x))] = p
-        x_positions = set(grid_a.keys()).intersection(grid_b.keys())
-
-        grid = [grid_a[x].merge(grid_b[x]) for x in sorted(x_positions)]
+        """
+        Both staffs of a grand staff begin and end at the same place. Where only one of them was
+        found, the other one is assumed to run in parallel, otherwise the clef and key are lost.
+        """
+        grid_a = {int(round(p.x)): p for p in self.grid}
+        grid_b = {int(round(p.x)): p for p in other.grid}
+        grid = [
+            (grid_a.get(x) or self._parallel_to(grid_b[x], other)).merge(
+                grid_b.get(x) or other._parallel_to(grid_a[x], self)
+            )
+            for x in sorted(grid_a.keys() | grid_b.keys())
+        ]
         result = Staff(grid)
         result.symbols.extend(self.symbols)
         result.symbols.extend(other.symbols)
         result.is_grandstaff = True
         return result
+
+    def _parallel_to(self, point: StaffPoint, other: "Staff") -> StaffPoint:
+        """
+        The point of this staff at the x position of a point of another staff.
+        """
+        near = min(self.grid, key=lambda p: abs(p.x - point.x))
+        there = min(other.grid, key=lambda p: abs(p.x - near.x))
+        shift = float(np.mean(point.y) - np.mean(there.y))
+        return StaffPoint(point.x, [y + shift for y in near.y], near.angle)
 
     def split(self) -> tuple["Staff", "Staff"] | None:
         """

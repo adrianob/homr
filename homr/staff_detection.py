@@ -603,20 +603,16 @@ def resample_staff(staff: RawStaff) -> Staff:
     grid: list[StaffPoint] = []
     x = start
     for i, anchor in enumerate(anchors_left_to_right):
-        to_left = range(
-            round_to_density(x), round_to_density(anchor.symbol.center[0]), staff_density
-        )
+        # All staffs have their points at the same positions, Staff.merge relies on it
+        center = round_to_density(anchor.symbol.center[0])
+        to_left = range(round_to_density(x), center, staff_density)
         if i < len(anchors_left_to_right) - 1:
-            to_right = range(
-                int(anchor.symbol.center[0]),
-                int((anchor.symbol.center[0] + anchors_left_to_right[i + 1].symbol.center[0]) / 2),
-                staff_density,
-            )
+            next_center = anchors_left_to_right[i + 1].symbol.center[0]
+            middle = round_to_density((anchor.symbol.center[0] + next_center) / 2)
+            to_right = range(center, middle, staff_density)
         else:
-            to_right = range(
-                round_to_density(anchor.symbol.center[0]), round_to_density(stop), staff_density
-            )
-        x = to_right.stop
+            to_right = range(center, round_to_density(stop), staff_density)
+        x = max(x, center, to_right.stop)
         grid.extend(reversed(list(resample_staff_segment(anchor, staff, reversed(to_left)))))
         grid.extend(resample_staff_segment(anchor, staff, to_right))
 
