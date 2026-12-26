@@ -4,7 +4,8 @@ start in the measure, and the division and measure lengths found from them.
 """
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
+from copy import copy
 from fractions import Fraction
 
 import numpy as np
@@ -68,10 +69,11 @@ def group_into_chords(voice: list[EncodedSymbol]) -> list[SymbolChord]:
     """Groups with their start times."""
     groups = split_mixed_chords([SymbolChord(s) for s in sort_token_chords(voice)])
     _set_start_times(groups)
+    _correct_voices(groups)
     return groups
 
 
-def _set_start_times(groups: list[SymbolChord]) -> None:
+def _set_start_times(groups: list[SymbolChord], join_voices: bool = False) -> None:
     """
     Tokens say which notes start together, not when. A group starts when the earliest
     still-sounding note ends (that is how training data is grouped), but not before the
@@ -85,6 +87,8 @@ def _set_start_times(groups: list[SymbolChord]) -> None:
             group.start = time
             time, sounding, voice_free = Fraction(0), [], {}
             continue
+        if join_voices and group.is_notes():
+            group.symbols = _join_free_voice(group.symbols, time, voice_free)
         timed = group.timed() if group.is_notes() else []
         free = max((voice_free.get(s.position, Fraction(0)) for s in timed), default=Fraction(0))
         time = max(time, free)
@@ -98,6 +102,68 @@ def _set_start_times(groups: list[SymbolChord]) -> None:
         sounding.extend(time + length(s) for s in timed)
         time = min(sounding)
         sounding = [end for end in sounding if end > time]
+
+
+_OTHER_VOICE = {"upper": "upper2", "upper2": "upper", "lower": "lower2", "lower2": "lower"}
+
+
+def _join_free_voice(
+    symbols: list[EncodedSymbol], time: Fraction, voice_free: dict[str, Fraction]
+) -> list[EncodedSymbol]:
+    """
+    The model sometimes gives one note of a chord to the other voice of the staff, e.g. the
+    top note of a chord under a held melody note. That voice is still sounding, and would
+    delay the whole chord. The note belongs to the voice which strikes notes of the same
+    length now, if the previous note or rest of that one ends exactly here.
+    """
+    struck = {
+        (s.position, length(s)) for s in symbols if s.rhythm.startswith("note") and length(s) > 0
+    }
+    result = []
+    for symbol in symbols:
+        other = _OTHER_VOICE.get(symbol.position)
+        if (
+            other is not None
+            and symbol.rhythm.startswith("note")
+            and voice_free.get(symbol.position, Fraction(0)) > time
+            and voice_free.get(other) == time
+            and (other, length(symbol)) in struck
+        ):
+            symbol = copy(symbol)  # noqa: PLW2901
+            symbol.position = other
+        result.append(symbol)
+    return result
+
+
+def _correct_voices(groups: list[SymbolChord]) -> None:
+    """
+    Corrects the voices of single notes in the measures which are too long because of them:
+    only where the measure gets the length which most measures have.
+    """
+    measures: list[list[SymbolChord]] = [[]]
+    for group in groups:
+        measures[-1].append(group)
+        if group.is_barline():
+            measures.append([])
+    lengths = Counter(end for end in map(_measure_length, measures) if end > 0)
+    if not lengths:
+        return
+    usual = lengths.most_common(1)[0][0]
+    for measure in measures:
+        if _measure_length(measure) <= usual:
+            continue
+        corrected = [SymbolChord(group.symbols) for group in measure]
+        _set_start_times(corrected, join_voices=True)
+        if _measure_length(corrected) == usual:
+            for group, other in zip(measure, corrected, strict=True):
+                group.symbols, group.start = other.symbols, other.start
+
+
+def _measure_length(measure: list[SymbolChord]) -> Fraction:
+    return max(
+        (g.start + length(s) for g in measure if g.is_notes() for s in g.timed()),
+        default=Fraction(0),
+    )
 
 
 _BEFORE_NOTES_ORDER = ["clef", "keySignature", "timeSignature"]
