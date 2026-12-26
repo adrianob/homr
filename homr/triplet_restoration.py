@@ -454,12 +454,26 @@ def _estimate_meter(measures: list[Measure], symbols: list[EncodedSymbol]) -> Fr
     for measure in measures:
         by_breaks = frozenset().union(*_choose_triplets(measure, symbols))
         lengths = {_get_length(measure), _get_length(measure, by_breaks)}
-        votes.update(lengths | {length for length, _ in _find_uniform_triplets(measure, symbols)})
+        lengths |= {length for length, _ in _find_uniform_triplets(measure, symbols)}
+        votes.update(lengths | _find_lengths_by_staff(measure, symbols))
     best = votes.most_common(2)
     if not best or best[0][1] < _MIN_USUAL or 2 * best[0][1] <= len(measures):
         return None
     is_tie = len(best) > 1 and best[1][1] == best[0][1]
     return None if is_tie else best[0][0]
+
+
+def _find_lengths_by_staff(measure: Measure, symbols: list[EncodedSymbol]) -> set[Fraction]:
+    """The lengths of the measure at which one staff alone shows that it is all triplets."""
+    counts = Counter(voice for chord in measure for voice in {voice for voice, _, _ in chord})
+    values = {_printed_value(symbols[index]) for chord in measure for _, _, index in chord}
+    lengths = {
+        count * Fraction(2, 3 * int(value))
+        for count in counts.values()
+        for value in values
+        if value is not None
+    }
+    return {n for n in lengths if _find_staff_of_triplets(measure, symbols, n) is not None}
 
 
 def _choose_by_breaks_or_meter(

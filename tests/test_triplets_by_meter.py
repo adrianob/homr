@@ -183,3 +183,15 @@ def test_too_many_misread_notes_are_no_evidence() -> None:
 def test_a_hand_which_fills_the_bar_stays() -> None:
     left = "\n".join(["note_8 C3 _ _ _ lower"] * 8)
     assert _left_hand(left + "\n" + BARLINE) == ["note_8"] * 8
+
+
+def test_without_a_time_signature_full_left_hands_tell_the_length() -> None:
+    """Fantaisie-Impromptu: something else is misread in every measure, but never the number."""
+    bars = [
+        _four_against_three(*(16 if i in misread else 8 for i in range(12)))
+        for misread in ((4,), (1, 8), (7,), (2, 10))
+    ]
+    lines = "\n".join((NO_METER, *bars)).split("\n")
+    result = restore_unmarked_triplets(read_token_lines(lines))
+    left = [s.rhythm for s in result if s.position == "lower" and s.rhythm.startswith("note")]
+    assert set(left) == {"note_12"}
