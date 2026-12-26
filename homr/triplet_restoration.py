@@ -29,6 +29,9 @@ has exactly as many notes as triplets need to fill the measure shows it by their
 The other way round, a plain bass note printed under the first note of a triplet is often
 read as part of it.
 
+A plain note printed under a whole triplet can also be read as its first two thirds. It leaves
+a gap before the next beat, which no one would write without a rest.
+
 After all this some triplets may still be read only in part, e.g. as a triplet eighth and two
 plain ones. If a measure doesn't work out, the fewest notes are changed from one to the other
 which make it exactly as long as its time signature, with something starting wherever a note
@@ -588,8 +591,9 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     """
     measures = _split_into_measures(symbols)
     meters = _find_meters(symbols)
-    if all(meter is None for meter in meters):
-        meters = [_estimate_meter(measures, symbols)] * len(meters)
+    # A page can start within a piece, and change its meter later
+    unknown = sum(1 for meter in meters if meter is None)
+    meters[:unknown] = [_estimate_meter(measures[:unknown], symbols)] * unknown
     usual = _correct_meters(meters, [_get_length(measure) for measure in measures])
     plain = [
         _find_plain_notes(measure, meter or length)
@@ -642,4 +646,37 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
         else symbol
         for i, symbol in enumerate(symbols)
     ]
-    return _complete_triplets(restored)
+    return _lengthen_to_the_beat(_complete_triplets(restored))
+
+
+def _lengthen_to_the_beat(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """
+    A plain note printed under a whole triplet is often read as its first two thirds, e.g. a
+    quarter as a triplet quarter. Its voice then falls silent just before the next beat.
+    """
+    plain: set[int] = set()
+    for measure in _split_into_measures(symbols):
+        for chord, voice, duration, index in [
+            (i, *note) for i, chord in enumerate(measure) for note in chord
+        ]:
+            if _TRIPLET.match(symbols[index].rhythm) is None:
+                continue
+            starts = [start for start, _ in _play(measure)]
+            start, end, beat = (starts[chord] + duration * n / 2 for n in (0, 2, 3))
+            in_voice = {t for t, c in zip(starts, measure, strict=True) if voice in {n[0] for n in c}}
+            following = min((t for t in in_voice if t > start), default=_get_length(measure))
+            if following != beat or (start / (beat - start)).denominator != 1:
+                continue
+            staff = voice.rstrip("2")
+            in_staff = {
+                t for t, c in zip(starts, measure, strict=True) if staff in {n[0].rstrip("2") for n in c}
+            }
+            # The last third can be there, read as another voice of the staff
+            if end in in_staff and not any(start < t < end for t in in_staff):
+                continue
+            longer = _with_plain_notes(measure, frozenset({index}))
+            if [t for t, _ in _play(longer)] == starts and _get_length(longer) == _get_length(
+                measure
+            ):
+                plain.add(index)
+    return [_as_plain(symbol) if i in plain else symbol for i, symbol in enumerate(symbols)]

@@ -230,3 +230,51 @@ def test_a_barline_read_as_part_of_a_chord_does_not_stop_the_reading() -> None:
     chord = BOTH_HANDS.format(4)
     bars = [_bar(4, 4), "\n".join([chord] * 3 + [f"{chord}&{BARLINE}"]), _bar(4, 4)]
     assert _values("4/4", *bars)[0] == ["note_4"] * 4
+
+
+def test_bars_before_the_first_time_signature_of_a_page_vote_by_themselves() -> None:
+    """Debussy, Arabesque no. 1: the page starts within the piece, and changes its meter later"""
+    lines = "\n".join(
+        (NO_METER, *[_bar(4, 4), _bar(8, 12)] * 3, "timeSignature2/4 . . . . .", _bar(4, 2))
+    ).split("\n")
+    symbols = restore_unmarked_triplets(read_token_lines(lines))
+    assert [s.rhythm for s in symbols].count("note_12") == 3 * 24
+
+
+def _bass(*chords: str) -> list[str]:
+    """What is restored of the voice of the bass notes"""
+    lines = "\n".join((HEADER.format("2/4"), *chords, BARLINE)).split("\n")
+    symbols = restore_unmarked_triplets(read_token_lines(lines))
+    return [s.rhythm for s in symbols if s.position == "lower" and s.rhythm.startswith("note")]
+
+
+def test_a_bass_note_which_would_leave_a_gap_before_the_next_beat_is_plain() -> None:
+    """Debussy, Arabesque no. 1, measures 103 to 105"""
+    beat = (
+        "rest_12 _ _ _ _ upper&note_6 E3 _ _ _ lower",
+        "note_12 B4 _ _ _ upper",
+        "note_12 E4 _ _ _ upper",
+    )
+    assert _bass(*beat, *beat) == ["note_4", "note_4"]
+
+
+def test_a_bass_note_under_other_notes_of_its_staff_is_plain() -> None:
+    beat = (
+        "rest_12 _ _ _ _ upper&note_6 E2 _ _ _ lower",
+        "note_12 B3 _ _ _ lower2",
+        "note_12 E3 _ _ _ lower2",
+    )
+    assert _bass(*beat, *beat) == ["note_4", "note_4"]
+
+
+def test_a_long_and_a_short_note_of_a_triplet_stay() -> None:
+    """Also if the short one was read as another voice"""
+    beat = (
+        "note_12 C5 _ _ _ upper&note_6 E3 _ _ _ lower",
+        "note_12 B4 _ _ _ upper",
+        "note_12 E4 _ _ _ upper&note_12 G3 _ _ _ {}",
+    )
+    same = [line.format("lower") for line in beat]
+    other = [line.format("lower2") for line in beat]
+    assert _bass(*same, *same) == ["note_6", "note_12"] * 2
+    assert _bass(*other, *other) == ["note_6", "note_6"]
