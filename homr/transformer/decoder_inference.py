@@ -5,6 +5,7 @@ import onnxruntime as ort
 
 from homr.onnx_providers import gpu_providers
 from homr.simple_logging import eprint
+from homr.threads import session_options
 from homr.transformer.configs import Config
 from homr.transformer.vocabulary import EncodedSymbol
 from homr.type_definitions import NDArray
@@ -221,7 +222,9 @@ def get_decoder(config: Config) -> ScoreDecoder:
             fp16 = True
 
     else:
-        onnx_transformer = ort.InferenceSession(config.filepaths.decoder_path)
+        onnx_transformer = ort.InferenceSession(
+            config.filepaths.decoder_path, sess_options=session_options()
+        )
         fp16 = False
 
     return ScoreDecoder(onnx_transformer, fp16, use_gpu, config=config)

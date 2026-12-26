@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from homr.model import InputPredictions, MultiStaff, Staff, StaffPoint
+from homr.threads import session_options
 from homr.type_definitions import NDArray
 
 SEPARATE, SAME_SYSTEM, GRAND_STAFF = range(3)
@@ -158,7 +159,9 @@ class StaffRelationModel:
     def __init__(self, path: str = model_path) -> None:
         import onnxruntime as ort  # noqa: PLC0415
 
-        self.session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(
+            path, sess_options=session_options(), providers=["CPUExecutionProvider"]
+        )
 
     def predict(self, crops: NDArray, feats: NDArray | None = None) -> NDArray:
         """Probabilities of the classes for each pair (pairs x classes)."""

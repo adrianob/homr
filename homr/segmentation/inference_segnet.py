@@ -21,6 +21,7 @@ from homr.segmentation.config import (
     segnet_path_onnx_fp16,
 )
 from homr.simple_logging import eprint
+from homr.threads import session_options
 from homr.type_definitions import NDArray
 
 
@@ -73,7 +74,7 @@ class Segnet:
             self.model = ort.InferenceSession(segnet_path_onnx_fp16)
             self.fp16 = True
         else:
-            self.model = ort.InferenceSession(segnet_path_onnx)
+            self.model = ort.InferenceSession(segnet_path_onnx, sess_options=session_options())
             self.fp16 = False
 
         self.io_binding = self.model.io_binding()

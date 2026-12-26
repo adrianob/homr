@@ -7,6 +7,7 @@ from homr.onnx_providers import (
     gpu_providers,
 )
 from homr.simple_logging import eprint
+from homr.threads import session_options
 from homr.transformer.configs import Config
 from homr.type_definitions import NDArray
 
@@ -63,7 +64,9 @@ class Encoder:
                 self.fp16 = False
 
         else:
-            self.encoder = ort.InferenceSession(config.filepaths.encoder_path)
+            self.encoder = ort.InferenceSession(
+                config.filepaths.encoder_path, sess_options=session_options()
+            )
             self.fp16 = False
 
         self.io_binding = self.encoder.io_binding()

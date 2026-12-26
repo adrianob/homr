@@ -16,6 +16,7 @@ import numpy as np
 from homr import constants
 from homr.model import BarLine, Staff
 from homr.simple_logging import eprint
+from homr.threads import session_options
 from homr.transformer.vocabulary import EncodedSymbol, nonote
 from homr.type_definitions import NDArray
 
@@ -121,7 +122,9 @@ class NumberReader:
     def __init__(self, path: str = model_path) -> None:
         import onnxruntime as ort  # noqa: PLC0415
 
-        self.session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(
+            path, sess_options=session_options(), providers=["CPUExecutionProvider"]
+        )
 
     def read(self, crops: list[NDArray]) -> list[Reading]:
         if not crops:
