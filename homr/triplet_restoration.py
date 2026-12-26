@@ -28,6 +28,11 @@ has exactly as many notes as triplets need to fill the measure shows it by their
 
 The other way round, a plain bass note printed under the first note of a triplet is often
 read as part of it.
+
+After all this some triplets may still be read only in part, e.g. as a triplet eighth and two
+plain ones. If a measure doesn't work out, the fewest notes are changed from one to the other
+which make it exactly as long as its time signature, with something starting wherever a note
+ends.
 """
 
 import copy
@@ -68,6 +73,9 @@ _MIN_USUAL = 3
 # and at least this share of them was read with the same value
 _MIN_NOTES_IN_STAFF = 6
 _MIN_SHARE_OF_STAFF = 0.75
+
+# With more notes of a value than this in a measure there are too many ways to try
+_MAX_NOTES_TO_COMPLETE = 14
 
 _METER = re.compile(r"timeSignature(\d+)/(\d+)$")
 _TRIPLET = re.compile(r"note_(6|12|24|48|96)$")
@@ -484,6 +492,77 @@ def _count_recognized(symbols: list[EncodedSymbol]) -> Counter[str]:
     return Counter({value: count // 3 for value, count in notes.items()})
 
 
+def _complete_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """
+    Completes triplets of which only some notes were read as such, on a page which has several.
+    """
+    measures = _split_into_measures(symbols)
+    meters = _correct_meters(_find_meters(symbols), [_get_length(m) for m in measures])
+    shown = _count_recognized(symbols)
+    values = [value for value in shown if shown[value] >= _MIN_TRIPLETS_ON_A_PAGE]
+    result = list(symbols)
+    for measure, meter in zip(measures, meters, strict=True):
+        if meter is None or _works_out(measure, meter):
+            continue
+        found = (_find_misread_members(measure, symbols, meter, value) for value in values)
+        for index in next((indices for indices in found if indices), frozenset()):
+            is_member = _TRIPLET.match(symbols[index].rhythm) is not None
+            result[index] = (_as_plain if is_member else _as_triplet)(symbols[index])
+    return result
+
+
+def _works_out(measure: Measure, meter: Fraction) -> bool:
+    """
+    The measure has the right length without gaps, the notes of triplets are on the thirds
+    of a beat, and no others are.
+    """
+    if _get_length(measure) != meter or not _carries_on(measure, frozenset()):
+        return False
+    for start, notes in _play(measure):
+        for _, end in notes:
+            duration = end - start
+            in_triplet = duration.denominator % 3 == 0
+            if (start % (duration / 2) != 0) if in_triplet else (start.denominator % 3 == 0):
+                return False
+    return True
+
+
+def _find_misread_members(
+    measure: Measure, symbols: list[EncodedSymbol], meter: Fraction, value: str
+) -> frozenset[int]:
+    """
+    The fewest notes of a value which have to change between plain and triplet for the measure
+    to work out. None if there are several ways which are equally good.
+    """
+    notes = [
+        index
+        for chord in measure
+        for _, _, index in chord
+        if symbols[index].rhythm.startswith("note") and _printed_value(symbols[index]) == value
+    ]
+    if len(notes) > _MAX_NOTES_TO_COMPLETE:
+        return frozenset()
+    changed = {
+        index: _as_plain(symbol) if _TRIPLET.match(symbol.rhythm) else _as_triplet(symbol)
+        for index, symbol in ((index, symbols[index]) for index in notes)
+    }
+    durations = {index: symbol.get_duration().fraction for index, symbol in changed.items()}
+    for count in range(1, len(notes) + 1):
+        ways = []
+        for indices in map(frozenset, itertools.combinations(notes, count)):
+            trial = [
+                [(v, durations[index] if index in indices else d, index) for v, d, index in chord]
+                for chord in measure
+            ]
+            if _works_out(trial, meter):
+                ways.append((_count_breaks(trial), indices))
+        if ways:
+            fewest = min(breaks for breaks, _ in ways)
+            best = [indices for breaks, indices in ways if breaks == fewest]
+            return best[0] if len(best) == 1 else frozenset()
+    return frozenset()
+
+
 def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
     """
     Takes the symbols of one voice of a page and returns them with the triplets
@@ -535,7 +614,7 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
         for index in staff[1]
     }
     not_in_triplet = frozenset().union(*plain)
-    return [
+    restored = [
         _as_triplet_of(symbol, by_staff[i])
         if i in by_staff
         else _as_triplet(symbol)
@@ -545,3 +624,4 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
         else symbol
         for i, symbol in enumerate(symbols)
     ]
+    return _complete_triplets(restored)

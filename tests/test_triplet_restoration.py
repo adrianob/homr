@@ -202,3 +202,35 @@ class TestTripletRestoration(unittest.TestCase):
         result = restore_unmarked_triplets(voice)
 
         self.assertEqual(_rhythms(result, "upper"), ["rest_8"] * 18)
+
+    def test_a_three_which_was_only_partly_read_as_a_triplet_is_completed(self) -> None:
+        # A melody, triplets which move up, and a bass
+        def beat(first: str, second: str, third: str) -> str:
+            return f"""note_4 B4 _ _ _ upper&note_{first} B3 _ _ _ lower&note_8 G3 _ _ _ lower2
+note_{second} D4 _ _ _ lower
+rest_8 _ _ _ _ lower2
+note_{third} G4 _ _ _ upper2"""
+
+        good = beat("12", "12", "12")
+        for wrong in (("8", "12", "8"), ("12", "8", "12"), ("12", "12", "8"), ("8", "8", "12")):
+            header = HEADER.replace("timeSignature/4", "timeSignature2/4")
+            voice = _voice(header, *["\n".join((good, good, BARLINE))] * 4)
+            voice += _voice("\n".join((beat(*wrong), good, BARLINE)))
+
+            result = restore_unmarked_triplets(voice)
+
+            notes = [s.rhythm for s in result if s.pitch in ("B3", "D4", "G4")]
+            self.assertEqual(notes, ["note_12"] * 30, wrong)
+            self.assertEqual({s.rhythm for s in result if s.pitch == "G3"}, {"note_8"})
+
+    def test_a_measure_which_no_triplets_can_fill_is_left_as_it_was_read(self) -> None:
+        good = THREES_AGAINST_QUARTERS.replace("note_8", "note_12")
+        broken = """note_12 C5 _ _ _ upper&note_4 C3 _ _ _ lower
+note_8 D5 _ _ _ upper
+note_4. E5 _ _ _ upper&note_4 G2 _ _ _ lower
+barline . . . . ."""
+        voice = _voice(HEADER, *[good] * 4, broken)
+
+        result = restore_unmarked_triplets(voice)
+
+        self.assertEqual(_rhythms(result, "upper")[-3:], ["note_12", "note_8", "note_4."])
