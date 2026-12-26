@@ -54,10 +54,10 @@ def _find_in_measure(measure: list[list[EncodedSymbol]], meter: Fraction) -> lis
     voices = {voice: _get_voice(measure, voice) for voice in _VOICES}
     found = [chord for voice in voices.values() for chord in _find_duplets(voice, meter)]
     members = {id(symbol) for chord in found for symbol in chord}
-    # A voice which lost a note or rest to another voice can't show its duplets by its length
+    # A voice which lost notes to another voice, or got some, can't show its duplets by its length
     for chords in voices.values():
-        is_short = sum(map(_length, chords), Fraction(0)) < meter
-        if not is_short or any(id(symbol) in members for chord in chords for symbol in chord):
+        fits = sum(map(_length, chords), Fraction(0)) == meter
+        if fits or any(id(symbol) in members for chord in chords for symbol in chord):
             continue
         for group in _group_by_beam(chords):
             beside = [
@@ -152,6 +152,11 @@ def _is_single(group: list[_Chord]) -> bool:
     return len(group) == 1 and not any("beam" in symbol.slur for symbol in group[0])
 
 
+def _can_join(chord: _Chord, group: list[_Chord]) -> bool:
+    """A beam starts with its first note, so only a rest can come before a whole one."""
+    return _is_single(group) or (chord[0].rhythm.startswith("rest") and len(group) > 1)
+
+
 def _find_duplets(voice: list[_Chord], meter: Fraction) -> list[_Chord]:
     """
     The chords which belong to duplets, if the voice then fills the measure. A duplet starts
@@ -171,7 +176,7 @@ def _find_duplets(voice: list[_Chord], meter: Fraction) -> list[_Chord]:
             return None
         group = groups[at]
         pair, after = group, at + 1
-        if after < len(groups) and _is_single(group) and _is_single(groups[after]):
+        if after < len(groups) and _is_single(group) and _can_join(group[0], groups[after]):
             pair, after = group + groups[after], after + 1
         if (
             (clock / _BEAT).denominator == 1

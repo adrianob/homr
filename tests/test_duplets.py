@@ -115,3 +115,31 @@ def test_a_rest_beside_the_rest_of_a_duplet_lasts_as_long() -> None:
     bar = [first, "note_8 C5 _ _ _ upper", *_beamed(3), *_beamed(3)]
     result = restore_duplets(_read("9/8", bar))
     assert [s.rhythm for s in result if s.position == "lower2"] == ["note_2.", "rest_8."]
+
+
+SIX_IN_THE_TIME_OF_NINE = "\n".join(
+    (
+        "rest_8 _ _ _ _ upper&note_2. B1 _ _ _ lower",
+        "note_8 G5 _ _ beamStart upper&note_8 G3 _ _ beamStart lower",
+        "note_8 A5 _ _ beamContinue upper&note_8 A3 _ _ beamContinue lower",
+        "note_8 D6 _ _ beamContinue upper&note_8 D4 _ _ beamContinue lower",
+        "note_8 B5 _ _ beamContinue upper&note_8 B3 _ _ beamContinue lower",
+        "note_8 G5 _ _ beamStop upper&note_8 G3 _ _ beamStop lower",
+        "barline . . . . .",
+    )
+)
+
+
+def _by_position(position: str) -> list[str]:
+    header = "clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower\ntimeSignature9/8 . . . . .\n"
+    symbols = read_token_lines((header + SIX_IN_THE_TIME_OF_NINE).split("\n"))
+    result = [s for s in restore_duplets(symbols) if s.position == position]
+    return [s.rhythm for s in result if s.rhythm.startswith(("note", "rest"))]
+
+
+def test_a_rest_before_a_beam_can_be_part_of_its_duplets() -> None:
+    assert _by_position("upper") == ["rest_8."] + ["note_8."] * 5
+
+
+def test_a_beam_which_moves_with_duplets_is_in_duplets_whatever_else_its_voice_holds() -> None:
+    assert _by_position("lower") == ["note_2."] + ["note_8."] * 5
