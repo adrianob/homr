@@ -325,6 +325,27 @@ def _correct_meters(
     return result
 
 
+def _find_uniform_triplets(
+    measure: Measure, symbols: list[EncodedSymbol]
+) -> list[tuple[Fraction, frozenset[int]]]:
+    """
+    Takes all notes of one note value as triplets, where this doesn't break off more voices.
+    Returns the length the measure then has together with those notes.
+    """
+    by_value: dict[str, set[int]] = {}
+    for chord in measure:
+        for _, _, index in chord:
+            match = _PLAIN.match(symbols[index].rhythm)
+            if match is not None:
+                by_value.setdefault(match[2], set()).add(index)
+    breaks = _count_breaks(measure)[0]
+    return [
+        (_get_length(measure, indices), indices)
+        for indices in map(frozenset, by_value.values())
+        if _count_breaks(measure, indices)[0] <= breaks
+    ]
+
+
 def _choose_triplets_by_meter(
     measure: Measure, symbols: list[EncodedSymbol], meter: Fraction | None
 ) -> list[frozenset[int]]:
@@ -334,18 +355,23 @@ def _choose_triplets_by_meter(
     """
     if meter is None or _get_length(measure) <= meter:
         return []
-    by_value: dict[str, set[int]] = {}
-    for chord in measure:
-        for _, _, index in chord:
-            match = _PLAIN.match(symbols[index].rhythm)
-            if match is not None:
-                by_value.setdefault(match[2], set()).add(index)
-    breaks = _count_breaks(measure)[0]
-    for indices in map(frozenset, by_value.values()):
-        length = max(end for _, notes in _play(measure, indices) for _, end in notes)
-        if length == meter and _count_breaks(measure, indices)[0] <= breaks:
-            return [indices]
-    return []
+    fitting = [t for length, t in _find_uniform_triplets(measure, symbols) if length == meter]
+    return fitting[:1]
+
+
+def _estimate_meter(measures: list[Measure], symbols: list[EncodedSymbol]) -> Fraction | None:
+    """The length which most measures of a page without a time signature have or can have."""
+    measures = [measure for measure in measures if measure]
+    votes: Counter[Fraction] = Counter()
+    for measure in measures:
+        by_breaks = frozenset().union(*_choose_triplets(measure, symbols))
+        lengths = {_get_length(measure), _get_length(measure, by_breaks)}
+        votes.update(lengths | {length for length, _ in _find_uniform_triplets(measure, symbols)})
+    best = votes.most_common(2)
+    if not best or best[0][1] < _MIN_USUAL or 2 * best[0][1] <= len(measures):
+        return None
+    is_tie = len(best) > 1 and best[1][1] == best[0][1]
+    return None if is_tie else best[0][0]
 
 
 def _choose_by_breaks_or_meter(
@@ -385,6 +411,8 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     """
     measures = _split_into_measures(symbols)
     meters = _find_meters(symbols)
+    if all(meter is None for meter in meters):
+        meters = [_estimate_meter(measures, symbols)] * len(meters)
     usual = _correct_meters(meters, [_get_length(measure) for measure in measures])
     plain = [
         _find_plain_notes(measure, meter or length)

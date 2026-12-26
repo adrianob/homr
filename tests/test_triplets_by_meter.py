@@ -105,3 +105,14 @@ def test_a_measure_which_fits_keeps_its_triplets() -> None:
 
 def test_plain_notes_which_do_not_make_the_measure_fit_stay() -> None:
     assert _rhythms("3/4", *[BASS_UNDER_TRIPLET.format(12)] * 2) == ["note_12", "rest_8"] * 2
+
+
+def test_without_a_time_signature_bars_vote_with_all_lengths_they_can_have() -> None:
+    odd = [_bar(8, 9), _bar(8, 7)]
+    bars = [_bar(4, 4)] * 2 + [_bar(8, 12)] * 3 + odd
+    expected = [["note_4"] * 4] * 2 + [["note_12"] * 12] * 3 + [["note_8"] * 9, ["note_8"] * 7]
+    assert _values(None, *bars) == expected
+
+
+def test_bars_which_can_all_have_two_lengths_stay_as_read() -> None:
+    assert _values(None, *[_bar(8, 12)] * 5) == [["note_8"] * 12] * 5

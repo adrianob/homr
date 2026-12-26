@@ -357,7 +357,7 @@ def _measure_rests_like(
 
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
-    return restore_unmarked_triplets(restore_duplets(remove_duplicated_symbols(symbols)))
+    return restore_duplets(restore_unmarked_triplets(remove_duplicated_symbols(symbols)))
 
 
 def parse_staffs(
