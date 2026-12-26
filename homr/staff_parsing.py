@@ -6,6 +6,7 @@ import numpy as np
 
 from homr import constants
 from homr.debug import Debug
+from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
 from homr.model import MultiStaff, Staff
 from homr.number_recognition import read_numbers
@@ -356,7 +357,7 @@ def _measure_rests_like(
 
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
-    return restore_unmarked_triplets(remove_duplicated_symbols(symbols))
+    return restore_unmarked_triplets(restore_duplets(remove_duplicated_symbols(symbols)))
 
 
 def parse_staffs(
