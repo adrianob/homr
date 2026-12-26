@@ -13,6 +13,7 @@ from homr.music_xml_generator import (
     last_time_signatures,
     parts_with_lower_staff,
 )
+from homr.music_xml.tokens import TimeSignature
 from homr.relieur import process_concat
 from homr.transformer.vocabulary import MULTIREST, EncodedSymbol
 from tests.music_xml_model import apply, read_part
@@ -295,6 +296,7 @@ barline . . . . ."""
         xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
 
         self.assertEqual(_times(xml), [("6", "8")])
+        self.assertEqual([t.get("print-object") for t in xml.iter("time")], [None])
 
     _PAGE_WITHOUT_TIME_SIGNATURE = """clef_G2 . . . . upper
 keySignature_0 . . . . .
@@ -320,6 +322,14 @@ barline . . . . ."""
         xml = generate_xml(XmlGeneratorArguments(), [tokens], "")
 
         self.assertEqual(_times(xml), [("4", "4")])
+
+    def test_a_time_signature_which_is_not_printed_says_so(self) -> None:
+        """Else whoever puts pages together can't tell an estimate from a printed signature."""
+        tokens = read_token_lines(self._PAGE_WITHOUT_TIME_SIGNATURE.splitlines())
+        inherited: list[TimeSignature | None]
+        for inherited in ([], [("2", "2")]):
+            xml = generate_xml(XmlGeneratorArguments(), [tokens], "", inherited)
+            self.assertEqual([t.get("print-object") for t in xml.iter("time")], ["no"])
 
     def test_printed_time_signature_at_the_start_of_a_page_is_kept(self) -> None:
         """A real time change, printed at the start of the page, isn't overridden."""

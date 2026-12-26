@@ -93,6 +93,7 @@ class Time:
     beats: str
     beat_type: str
     time: int = 0
+    printed: bool = True  # else it's the previous page's, or an estimate
 
 
 @dataclass

@@ -189,7 +189,7 @@ def _attributes(
         number = {"number": str(key.staff)} if key.staff else {}
         _sub(_sub(xml, "key", **number), "fifths", key.fifths)
     for time in (i for i in items if isinstance(i, m.Time)):
-        time_xml = _sub(xml, "time")
+        time_xml = _sub(xml, "time", **({} if time.printed else {"print-object": "no"}))
         _sub(time_xml, "beats", time.beats)
         _sub(time_xml, "beat-type", time.beat_type)
     if header is not None and header[1]:

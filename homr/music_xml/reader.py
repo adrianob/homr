@@ -131,7 +131,8 @@ class _MeasureReader:
             self.measure.items.append(m.Key(fifths, int(number) if number else None, self.time))
         for time in xml.findall("time"):
             beats, beat_type = _text(time.find("beats")), _text(time.find("beat-type"))
-            self.measure.items.append(m.Time(beats, beat_type, self.time))
+            printed = time.get("print-object") != "no"
+            self.measure.items.append(m.Time(beats, beat_type, self.time, printed))
         for details in xml.findall("staff-details"):
             staff = int(details.get("number", "1"))
             self.measure.items.append(m.StaffDetails(staff, _visible(details), self.time))

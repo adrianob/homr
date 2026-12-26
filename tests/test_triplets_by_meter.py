@@ -3,6 +3,7 @@ from homr.transformer.vocabulary import EncodedSymbol
 from homr.triplet_restoration import restore_unmarked_triplets
 from training.transformer.training_vocabulary import read_token_lines
 
+NO_METER = "\n".join(("clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower", "keySignature_0 . . . . ."))
 HEADER = """clef_G2 _ _ _ _ upper&clef_F4 _ _ _ _ lower
 keySignature_0 . . . . .
 timeSignature{} . . . . ."""
@@ -14,8 +15,9 @@ def _bar(value: int, count: int) -> str:
     return "\n".join([BOTH_HANDS.format(value)] * count + [BARLINE])
 
 
-def _values(meter: str, *bars: str) -> list[list[str]]:
-    lines = "\n".join((HEADER.format(meter), *bars)).split("\n")
+def _values(meter: str | None, *bars: str) -> list[list[str]]:
+    header = HEADER.format(meter) if meter else NO_METER
+    lines = "\n".join((header, *bars)).split("\n")
     result: list[list[str]] = [[]]
     for symbol in restore_unmarked_triplets(read_token_lines(lines)):
         if symbol.rhythm == "barline":
@@ -59,3 +61,20 @@ def test_the_meter_can_change() -> None:
     symbols += [change, *read_token_lines(_bar(8, 6).split("\n"))]
     result = [s.rhythm for s in restore_unmarked_triplets(symbols) if s.rhythm.startswith("note")]
     assert result == ["note_12"] * 72 + ["note_8"] * 12
+
+
+def test_without_a_time_signature_most_bars_tell_the_length() -> None:
+    bars = [_bar(4, 4)] * 5 + [_bar(8, 12)] * 3
+    assert _values(None, *bars)[5:] == [["note_12"] * 12] * 3
+
+
+def test_a_signature_which_most_bars_contradict_was_misread() -> None:
+    bars = [_bar(2, 4)] * 5 + [_bar(8, 24)] * 3
+    assert _values("4/4", *bars) == [["note_2"] * 4] * 5 + [["note_12"] * 24] * 3
+
+
+def test_triplets_which_fill_the_bar_come_before_those_which_only_help() -> None:
+    # The left hand shows with its quarters that one beat is a triplet, but all of them are
+    left = "note_8 C5 _ _ _ upper&note_4 C3 _ _ _ lower\n" + "\n".join(["note_8 C5 _ _ _ upper"] * 2)
+    bar = "\n".join([left, *[BOTH_HANDS.format(8)] * 9, BARLINE])
+    assert _values("4/4", *[bar] * 3) == [["note_12"] * 12] * 3

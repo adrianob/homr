@@ -22,6 +22,7 @@ if the measure then has exactly the length of its time signature.
 """
 
 import copy
+import itertools
 import re
 from collections import Counter
 from collections.abc import Iterator
@@ -51,7 +52,11 @@ _MIN_TRIPLETS_ON_A_PAGE = 3
 # with barlines which were not recognized. There is no measure to make sense of.
 _MAX_MEASURE_LENGTH = 2
 
+# So many measures must have the same length to outweigh the time signature
+_MIN_USUAL = 3
+
 _METER = re.compile(r"timeSignature(\d+)/(\d+)$")
+_TRIPLET = re.compile(r"note_(6|12|24|48|96)$")
 _PLAIN = re.compile(r"(note|rest)_(4|8|16|32|64)$")
 
 
@@ -136,8 +141,9 @@ def _count_breaks(measure: Measure, triplets: frozenset[int] = frozenset()) -> t
     return breaks, size
 
 
-def _get_length(measure: Measure) -> Fraction:
-    return max((end for _, notes in _play(measure) for _, end in notes), default=Fraction(0))
+def _get_length(measure: Measure, triplets: frozenset[int] = frozenset()) -> Fraction:
+    ends = (end for _, notes in _play(measure, triplets) for _, end in notes)
+    return max(ends, default=Fraction(0))
 
 
 def _find_single_threes(measure: Measure, symbols: list[EncodedSymbol]) -> ThreesByPlace:
@@ -258,6 +264,24 @@ def _find_meters(symbols: list[EncodedSymbol]) -> list[Fraction | None]:
     return meters
 
 
+def _correct_meters(
+    meters: list[Fraction | None], lengths: list[Fraction]
+) -> list[Fraction | None]:
+    """
+    Where there is no time signature, or most of its measures agree on another length, the
+    usual length of the measures counts.
+    """
+    result: list[Fraction | None] = []
+    for meter, group in itertools.groupby(zip(meters, lengths, strict=True), key=lambda x: x[0]):
+        in_force = [length for _, length in group]
+        usual = Counter(length for length in in_force if length > 0).most_common(1)
+        if usual and usual[0][1] >= _MIN_USUAL and 2 * usual[0][1] > len(in_force):
+            result.extend([usual[0][0]] * len(in_force))
+        else:
+            result.extend([meter] * len(in_force))
+    return result
+
+
 def _choose_triplets_by_meter(
     measure: Measure, symbols: list[EncodedSymbol], meter: Fraction | None
 ) -> list[frozenset[int]]:
@@ -281,6 +305,19 @@ def _choose_triplets_by_meter(
     return []
 
 
+def _choose_by_breaks_or_meter(
+    measures: list[Measure], symbols: list[EncodedSymbol], meters: list[Fraction | None]
+) -> list[list[frozenset[int]]]:
+    """Triplets which fill the measure come before those which only make the hands meet."""
+    result = []
+    for measure, meter in zip(measures, meters, strict=True):
+        triplets = _choose_triplets(measure, symbols)
+        if _get_length(measure, frozenset().union(*triplets)) != meter:
+            triplets = _choose_triplets_by_meter(measure, symbols, meter) or triplets
+        result.append(triplets)
+    return result
+
+
 def _note_value(symbols: list[EncodedSymbol], indices: frozenset[int]) -> str:
     return symbols[min(indices)].rhythm.split("_")[1]
 
@@ -291,6 +328,13 @@ def _count_by_note_value(
     return Counter(_note_value(symbols, indices) for in_measure in chosen for indices in in_measure)
 
 
+def _count_recognized(symbols: list[EncodedSymbol]) -> Counter[str]:
+    """Triplets which were read as such, by the note value they are printed with."""
+    values = (_TRIPLET.match(symbol.rhythm) for symbol in symbols)
+    notes = Counter(str(int(match[1]) * 2 // 3) for match in values if match is not None)
+    return Counter({value: count // 3 for value, count in notes.items()})
+
+
 def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
     """
     Takes the symbols of one voice of a page and returns them with the triplets
@@ -298,11 +342,13 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
     """
     measures = _split_into_measures(symbols)
     meters = _find_meters(symbols)
-    chosen = [
-        _choose_triplets(measure, symbols) or _choose_triplets_by_meter(measure, symbols, meter)
-        for measure, meter in zip(measures, meters, strict=True)
+    chosen = _choose_by_breaks_or_meter(measures, symbols, meters)
+    lengths = [
+        _get_length(measure, frozenset().union(*triplets))
+        for measure, triplets in zip(measures, chosen, strict=True)
     ]
-    shown = _count_by_note_value(symbols, chosen)
+    chosen = _choose_by_breaks_or_meter(measures, symbols, _correct_meters(meters, lengths))
+    shown = _count_by_note_value(symbols, chosen) + _count_recognized(symbols)
     triplets = {
         index
         for in_measure in chosen

@@ -156,21 +156,29 @@ class TestTripletRestoration(unittest.TestCase):
 
         self.assertEqual(_rhythms(result, "upper"), ["note_8"] * 20)
 
-    def test_on_a_page_in_triplets_a_measure_which_makes_sense_is_left_alone(self) -> None:
-        # Nothing in the measure says how long the six eighths take, so they stay as read
+    def test_triplets_which_were_recognized_show_that_the_page_has_some(self) -> None:
+        recognized = THREES_AGAINST_QUARTERS.replace("note_8", "note_12")
+        voice = _voice(HEADER, *[recognized] * 4, THREES_AGAINST_QUARTERS)
+
+        result = restore_unmarked_triplets(voice)
+
+        self.assertEqual(_rhythms(result, "upper"), ["note_12"] * 30)
+
+    def test_on_a_page_in_triplets_a_measure_too_long_by_half_is_in_triplets(self) -> None:
+        # Nothing in the measure says how long the six eighths take, but all others last two beats
         voice = _voice(HEADER, *[THREES_AGAINST_QUARTERS] * 6, SIX_ALONE)
 
         result = restore_unmarked_triplets(voice)
 
-        self.assertEqual(_rhythms(result, "upper"), ["note_12"] * 36 + ["note_8"] * 6)
+        self.assertEqual(_rhythms(result, "upper"), ["note_12"] * 42)
 
-    def test_on_a_page_in_triplets_hands_moving_together_are_left_alone(self) -> None:
+    def test_on_a_page_in_triplets_hands_moving_together_fill_the_measure(self) -> None:
         voice = _voice(HEADER, *[THREES_AGAINST_QUARTERS] * 6, EIGHTHS_IN_BOTH_HANDS)
 
         result = restore_unmarked_triplets(voice)
 
-        self.assertEqual(_rhythms(result, "upper"), ["note_12"] * 36 + ["note_8"] * 6)
-        self.assertEqual(_rhythms(result, "lower"), ["note_4"] * 12 + ["note_8"] * 6)
+        self.assertEqual(_rhythms(result, "upper"), ["note_12"] * 42)
+        self.assertEqual(_rhythms(result, "lower"), ["note_4"] * 12 + ["note_12"] * 6)
 
     def test_on_a_page_in_triplets_notes_that_fill_their_beats_are_still_left_alone(self) -> None:
         voice = _voice(HEADER, *[THREES_AGAINST_QUARTERS] * 6, PAIRS_AGAINST_QUARTERS)

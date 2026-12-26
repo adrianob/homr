@@ -168,10 +168,10 @@ class PartBuilder:
             self.stop_octave_shifts(measures[-1])
         if not any(isinstance(item, m.Time) for item in measures[0].items):
             if self.inherited_time is not None:
-                measures[0].items.append(m.Time(*self.inherited_time))
+                measures[0].items.append(m.Time(*self.inherited_time, printed=False))
             else:
                 beats, beat_type = time_signature_of("timeSignature/4", self.leading_length)
-                measures[0].items.append(m.Time(str(beats), str(beat_type)))
+                measures[0].items.append(m.Time(str(beats), str(beat_type), printed=False))
         return measures
 
     def close_measure(self) -> None:
