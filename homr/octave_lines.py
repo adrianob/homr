@@ -9,6 +9,8 @@ which no other notation close to a staff has, except for the dashes after words 
 The transformer sees many octave lines too, but often misses their end or reports one
 where there is none. So a line in the picture replaces what the transformer reports for
 its staff. Where the 8 can't be made out, the transformer reporting a start there will do.
+A line over one or two chords can have too few marks to be found, so there the transformer is
+believed. Where it reports a longer one without any marks it made it up, e.g. over a high run.
 """
 
 from collections.abc import Callable
@@ -43,6 +45,8 @@ _FIGURE_DISTANCE = 5.0
 _HOLES_IN_AN_8 = 2
 # How far left of the first visible mark the transformer may report the start
 _HIDDEN_START = 10
+# The longest distance between the first and the last note under a line which can be overlooked
+_MAX_OVERLOOKED = 10
 
 
 @dataclass
@@ -220,17 +224,47 @@ def _confirm(
     return result
 
 
+def _is_made_up(
+    notes: list[EncodedSymbol],
+    position: str,
+    lines: list[tuple[OctaveLine, str, str]],
+    get_x: Callable[[EncodedSymbol], float | None],
+    unit: float,
+) -> bool:
+    """If no line is along these notes, but should have been found."""
+    xs = [
+        x
+        for note in notes
+        if note.rhythm.startswith("note")
+        and is_lower_position(note.position) == (position == "lower")
+        and (x := get_x(note)) is not None
+    ]
+    if not xs or max(xs) - min(xs) <= _MAX_OVERLOOKED * unit:
+        return False
+    return not any(
+        line.start < max(xs) and line.end > min(xs) for line, on, _ in lines if on == position
+    )
+
+
 def _drop_wrong_shifts(
-    symbols: list[EncodedSymbol], positions_with_lines: set[str]
+    symbols: list[EncodedSymbol],
+    positions_with_lines: set[str],
+    is_made_up: Callable[[list[EncodedSymbol], str], bool],
 ) -> list[EncodedSymbol]:
     dropped: set[int] = set()
     for position in ("upper", "lower"):
         shifts = [i for i, symbol in enumerate(symbols) if _is_shift(symbol, position)]
+        if position in positions_with_lines:
+            dropped.update(shifts)
+            continue
         for n, shift in enumerate(shifts):
-            ends = any(symbols[i].rhythm == OCTAVE_SHIFT_STOP for i in shifts[n + 1 : n + 2])
-            is_start = symbols[shift].rhythm != OCTAVE_SHIFT_STOP
-            if position in positions_with_lines or (is_start and not ends):
+            if symbols[shift].rhythm == OCTAVE_SHIFT_STOP:
+                continue
+            end = next(iter(shifts[n + 1 : n + 2]), None)
+            if end is None or symbols[end].rhythm != OCTAVE_SHIFT_STOP:
                 dropped.add(shift)
+            elif is_made_up(symbols[shift:end], position):
+                dropped.update((shift, end))
     return [symbol for i, symbol in enumerate(symbols) if i not in dropped]
 
 
@@ -242,10 +276,15 @@ def add_octave_shifts(
 ) -> list[EncodedSymbol]:
     """
     Adds the tokens of the octave lines around the notes which they cover. Drops the octave
-    shifts of the transformer which contradict them, and those which never end.
+    shifts of the transformer which contradict them, those which never end and long ones where
+    there is no line.
     """
-    lines = _confirm(symbols, lines, get_x, unit)
-    symbols = _drop_wrong_shifts(symbols, {position for _, position, _ in lines})
+    confirmed = _confirm(symbols, lines, get_x, unit)
+    symbols = _drop_wrong_shifts(
+        symbols,
+        {position for _, position, _ in confirmed},
+        lambda notes, position: _is_made_up(notes, position, lines, get_x, unit),
+    )
     chords: list[list[int]] = []
     for i, symbol in enumerate(symbols):
         if symbol.rhythm == "chord" and chords:
@@ -255,7 +294,7 @@ def add_octave_shifts(
         else:
             chords.append([i])
     before: dict[int, list[EncodedSymbol]] = {}
-    for line, position, token in lines:
+    for line, position, token in confirmed:
         covered = []
         for place, chord in enumerate(chords):
             xs = [

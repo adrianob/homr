@@ -70,13 +70,26 @@ def test_a_line_replaces_what_the_transformer_reports() -> None:
     ]  # fmt: skip
 
 
-def test_a_shift_without_a_line_stays_only_if_it_ends() -> None:
-    start, stop = (
-        EncodedSymbol(r, "_", "_", "_", "_", "upper") for r in ("octaveShift_8va", "octaveShiftStop")
-    )
+START, STOP = (
+    EncodedSymbol(r, "_", "_", "_", "_", "upper") for r in ("octaveShift_8va", "octaveShiftStop")
+)
+
+
+def test_a_short_shift_without_a_line_stays_only_if_it_ends() -> None:
     note = _note("C5")
-    assert add_octave_shifts([start, note, stop], [], lambda _: 0.0, 10) == [start, note, stop]
-    assert add_octave_shifts([start, note], [], lambda _: 0.0, 10) == [note]
+    assert add_octave_shifts([START, note, STOP], [], lambda _: 0.0, 10) == [START, note, STOP]
+    assert add_octave_shifts([START, note], [], lambda _: 0.0, 10) == [note]
+
+
+def test_a_long_shift_without_a_line_is_made_up() -> None:
+    notes = [START, _note("C5"), _note("D5"), STOP]
+    x = {"C5": 300.0, "D5": 600.0, "octaveShift_8va": 600.0}
+    nothing = _page(figure=None, hidden=range(1000))
+    assert _shifted(notes, nothing, x) == ["C5", "D5"]
+    # The dashes are there, only the start isn't where the transformer has it
+    assert _shifted(notes, _page(figure=None), x) == [
+        "octaveShift_8va", "C5", "D5", "octaveShiftStop",
+    ]  # fmt: skip
 
 
 def test_an_8_without_a_line_is_not_an_octave_line() -> None:
