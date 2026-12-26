@@ -151,7 +151,10 @@ def _note(parent: ET.Element, note: m.Note) -> None:  # noqa: C901
     _notations(xml, note)
     if note.image_position is not None:
         x, y = note.image_position
-        xml.append(ET.Comment(f" imgpos: {x}, {y} "))
+        # Whether the page agrees with a printed sign
+        with_area = note.accidental is not None and note.sign_area is not None
+        sign = f"sign: {note.sign_area:.2f} " if with_area else ""
+        xml.append(ET.Comment(f" imgpos: {x}, {y} {sign}"))
 
 
 def _notations(note_xml: ET.Element, note: m.Note) -> None:

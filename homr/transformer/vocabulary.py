@@ -462,6 +462,8 @@ class EncodedSymbol:
         self.coordinates = coordinates
         # The coordinates mapped back to the image which was given to homr as input
         self.image_coordinates: tuple[float, float] | None = None
+        # How much of an accidental the page shows before the note, see seen_signs.py
+        self.sign_area: float | None = None
         self._duration: SymbolDuration | None = None
 
     def is_tuplet(self) -> bool:

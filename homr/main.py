@@ -228,10 +228,12 @@ def read_page(image_path: str, config: ProcessingConfig) -> tuple[list[list[Enco
             # (predictions.preprocessed). Apply the same CLAHE preprocessing here so the
             # two code paths feed the symbol-recognition encoder consistent input.
             image = color_adjust.apply_clahe(image)
+            signs = None
         else:
-            multi_staffs, image, debug, title_future, _, to_input_image = detect_staffs_in_image(
-                image_path, config
+            multi_staffs, predictions, debug, title_future, _, to_input_image = (
+                detect_staffs_in_image(image_path, config)
             )
+            image, signs = predictions.preprocessed, predictions.clefs_keys
         debug_cleanup = debug
         multi_staffs = repair_systems(debug, multi_staffs)
 
@@ -246,6 +248,7 @@ def read_page(image_path: str, config: ProcessingConfig) -> tuple[list[list[Enco
             selected_staff=config.selected_staff,
             config=transformer_config,
             page_to_input_image=to_input_image,
+            signs=signs,
         )
 
         if not config.read_staff_positions:
@@ -373,7 +376,7 @@ def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[Mul
 
 def detect_staffs_in_image(
     image_path: str, config: ProcessingConfig
-) -> tuple[list[MultiStaff], NDArray, Debug, Future[str], int, PointMapping]:
+) -> tuple[list[MultiStaff], InputPredictions, Debug, Future[str], int, PointMapping]:
     single = detect_single_staffs(image_path, config)
     debug, staffs = single.debug, single.staffs
     if config.title_detection:
@@ -394,7 +397,7 @@ def detect_staffs_in_image(
 
     return (
         multi_staffs,
-        single.predictions.preprocessed,
+        single.predictions,
         debug,
         title_future,
         len(staffs),

@@ -151,7 +151,10 @@ def cut_page(
     drawn = targets(page["systems"], staves)
     map_x, map_y = maps
     try:
-        multi_staffs, image, debug, _, _, to_input = detect_staffs_in_image(str(image_path), config)
+        multi_staffs, predictions, debug, _, _, to_input = detect_staffs_in_image(
+            str(image_path), config
+        )
+        image = predictions.preprocessed
         multi_staffs = repair_systems(debug, multi_staffs)
     except Exception:
         dropped["homr found no staves"] += 1

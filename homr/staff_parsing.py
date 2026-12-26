@@ -8,11 +8,12 @@ from homr import constants
 from homr.debug import Debug
 from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
-from homr.ledger_lines import MARGIN, correct_far_notes, find_reach
+from homr.ledger_lines import MARGIN, correct_far_notes, find_reach, get_staff_space
 from homr.model import MultiStaff, Staff
 from homr.number_recognition import read_numbers
 from homr.octave_lines import OctaveLine, add_octave_shifts, assign_octave_lines
 from homr.point_mapping import PointMapping, chain, identity, undo_crop, undo_resize
+from homr.seen_signs import area_of_sign
 from homr.simple_logging import eprint
 from homr.staff_dewarping import StaffDewarping, dewarp_staff_image
 from homr.staff_parsing_tromr import parse_staff_tromr
@@ -242,6 +243,7 @@ def parse_staff_image(
     config: Config,
     page_to_input_image: PointMapping = identity,
     octave_lines: list[tuple[OctaveLine, str, str]] | None = None,
+    signs: NDArray | None = None,
 ) -> list[EncodedSymbol]:
     staff_image, transformed_staff, staff_to_page = prepare_staff_image(
         debug, index, staff, image, regions=regions
@@ -252,7 +254,10 @@ def parse_staff_image(
     for symbol in result:
         center = _get_symbol_center(symbol)
         if center is not None:
-            symbol.image_coordinates = page_to_input_image(staff_to_page(center))
+            on_page = staff_to_page(center)
+            symbol.image_coordinates = page_to_input_image(on_page)
+            if signs is not None:
+                symbol.sign_area = area_of_sign(signs, on_page, get_staff_space(staff))
 
     def get_page_center(symbol: EncodedSymbol) -> tuple[float, float] | None:
         center = _get_symbol_center(symbol)
@@ -375,13 +380,15 @@ def parse_staffs(
     config: Config,
     selected_staff: int = -1,
     page_to_input_image: PointMapping = identity,
+    signs: NDArray | None = None,
 ) -> list[list[EncodedSymbol]]:
     """
     Dewarps each staff and then runs it through an algorithm which extracts
     the rhythm and pitch information.
 
     page_to_input_image maps the coordinates of image back to the image the user provided,
-    it's used to fill EncodedSymbol.image_coordinates.
+    it's used to fill EncodedSymbol.image_coordinates. signs is the mask of the clefs and
+    accidentals in image, for EncodedSymbol.sign_area.
     """
     parts = [tuple(range(len(row.staffs))) for row in staffs]
     if len({len(staff.staffs) for staff in staffs}) > 1:
@@ -420,6 +427,7 @@ def parse_staffs(
                 config,
                 page_to_input_image,
                 octave_lines.get(id(staff)),
+                signs,
             )
             i += 1
             if len(result_staff) == 0:

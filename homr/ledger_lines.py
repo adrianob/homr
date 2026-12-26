@@ -48,12 +48,12 @@ def find_reach(gray: NDArray, staff: Staff) -> tuple[float, float]:
     How far the notes reach above and below the staff, in pixels. 0 if they are in the strip
     anyway.
     """
-    unit = _get_staff_space(staff)
+    unit = get_staff_space(staff)
     dashes = _keep_dashes(_is_ink(gray), unit)
     return _reach(dashes, staff, unit, 0, -1), _reach(dashes, staff, unit, -1, 1)
 
 
-def _get_staff_space(staff: Staff) -> float:
+def get_staff_space(staff: Staff) -> float:
     """average_unit_size of a grand staff contains the gap between its staffs"""
     return float(np.median([(p.y[4] - p.y[0]) / 4 for p in staff.grid]))
 
@@ -125,7 +125,7 @@ def correct_far_notes(
     Names the notes which are further away from their staff than the transformer knows by
     their ledger lines. get_center tells where a symbol is on the page.
     """
-    unit = _get_staff_space(staff)
+    unit = get_staff_space(staff)
     ink = _is_ink(gray)
     dashes = _keep_dashes(ink, unit)
     bottom_position = "lower" if staff.is_grandstaff else "upper"

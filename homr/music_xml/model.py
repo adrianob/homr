@@ -56,6 +56,7 @@ class Note:
     ornaments: list[tuple[str, dict[str, str], str | None]] = field(default_factory=list)
     slurs: list[Slur] = field(default_factory=list)
     image_position: tuple[int, int] | None = None
+    sign_area: float | None = None  # see seen_signs.py
     start: int = 0  # in divisions from the start of the measure
 
     @property
