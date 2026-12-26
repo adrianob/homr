@@ -143,3 +143,13 @@ def test_a_rest_before_a_beam_can_be_part_of_its_duplets() -> None:
 
 def test_a_beam_which_moves_with_duplets_is_in_duplets_whatever_else_its_voice_holds() -> None:
     assert _by_position("lower") == ["note_2."] + ["note_8."] * 5
+
+
+def test_a_quarter_beside_duplets_which_ends_with_one_of_them_belongs_to_them() -> None:
+    bar = _beamed(6)
+    bar[0] += "&note_2. A2 _ _ _ lower"
+    bar[2] += "&note_4 E4 _ _ _ lower2"
+    bar[4] += "&note_4 G4 _ _ _ lower2"
+    result = restore_duplets(_read("9/8", bar))
+    assert _upper(result) == TWO * 3
+    assert [s.rhythm for s in result if s.position == "lower2"] == ["note_4."] * 2

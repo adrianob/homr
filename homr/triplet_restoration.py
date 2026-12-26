@@ -502,7 +502,7 @@ def _complete_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
     values = [value for value in shown if shown[value] >= _MIN_TRIPLETS_ON_A_PAGE]
     result = list(symbols)
     for measure, meter in zip(measures, meters, strict=True):
-        if meter is None or _works_out(measure, meter):
+        if meter is None or works_out(measure, meter):
             continue
         found = (_find_misread_members(measure, symbols, meter, value) for value in values)
         for index in next((indices for indices in found if indices), frozenset()):
@@ -511,7 +511,7 @@ def _complete_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
     return result
 
 
-def _works_out(measure: Measure, meter: Fraction) -> bool:
+def works_out(measure: Measure, meter: Fraction) -> bool:
     """
     The measure has the right length without gaps, the notes of triplets are on the thirds
     of a beat, and no others are.
@@ -554,7 +554,7 @@ def _find_misread_members(
                 [(v, durations[index] if index in indices else d, index) for v, d, index in chord]
                 for chord in measure
             ]
-            if _works_out(trial, meter):
+            if works_out(trial, meter):
                 ways.append((_count_breaks(trial), indices))
         if ways:
             fewest = min(breaks for breaks, _ in ways)

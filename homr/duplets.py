@@ -3,7 +3,8 @@ Finds duplets: two eighths in the time of three, as in many pieces in 9/8.
 
 The transformer has no symbol for them and reads two plain eighths. The voice is then too
 short for its measure, by an eighth for every duplet. Where taking pairs of eighths as duplets
-fills the measure exactly, they become dotted eighths, which last just as long.
+fills the measure exactly, they become dotted eighths, which last just as long. So do quarters
+beside them if the voices only then meet.
 """
 
 import copy
@@ -12,6 +13,7 @@ from collections import Counter
 from fractions import Fraction
 
 from homr.transformer.vocabulary import EncodedSymbol, sort_token_chords
+from homr.triplet_restoration import works_out
 
 _BEAT = Fraction(3, 8)
 _COMPOUND = re.compile(r"timeSignature(6|9|12|15)/8$")
@@ -45,8 +47,8 @@ def restore_duplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
         meter = usual if signature is None else _compound_length(signature)
         if meter is None:
             continue
-        for chord in _find_in_measure(measure, meter):
-            dotted.update(id(symbol) for symbol in chord)
+        in_measure = {id(s) for chord in _find_in_measure(measure, meter) for s in chord}
+        dotted |= in_measure | _find_quarters_beside(measure, meter, in_measure)
     return [_dot(symbol) if id(symbol) in dotted else symbol for symbol in symbols]
 
 
@@ -70,6 +72,37 @@ def _find_in_measure(measure: list[list[EncodedSymbol]], meter: Fraction) -> lis
                 found.extend(group)
         found.extend(_find_rests_beside(measure, chords, members))
     return found
+
+
+def _adds_up(measure: list[_Chord], meter: Fraction, dotted: set[int]) -> bool:
+    """If the measure has the right length, with something starting wherever a note ends."""
+    return works_out(
+        [
+            [
+                (s.position, _length([_dot(s) if id(s) in dotted else s]), i)
+                for i, s in enumerate(chord)
+                if _length([s]) > 0
+            ]
+            for chord in measure
+        ],
+        meter,
+    )
+
+
+def _find_quarters_beside(
+    measure: list[_Chord], meter: Fraction, members: set[int]
+) -> set[int]:
+    """The quarters which start with a note of a duplet, if the measure only adds up with them."""
+    quarters = {
+        id(symbol)
+        for chord in measure
+        if any(id(symbol) in members for symbol in chord)
+        for symbol in chord
+        if symbol.rhythm == "note_4"
+    }
+    if not quarters or _adds_up(measure, meter, members):
+        return set()
+    return quarters if _adds_up(measure, meter, members | quarters) else set()
 
 
 def _find_rests_beside(
