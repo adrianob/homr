@@ -200,6 +200,14 @@ barline . . . . ."""
 
         self.assertEqual(token_lines_to_str(result), token_lines_to_str(expected))
 
+    def test_triplets_stay_if_the_measure_is_not_right_without_them_either(self) -> None:
+        """Debussy, Arabesque no. 1, measure 89: a measure which is short for another reason"""
+        full = [*["note_4 C5 _ _ _ upper"] * 4, "barline . . . . ."]
+        short = [*["note_12 C5 _ _ _ upper"] * 9, "barline . . . . ."]
+        lines = ["clef_G2 _ _ _ _ upper", *full, *short, *full]
+        result = remove_duplicated_symbols(read_token_lines(lines))
+        self.assertEqual([s.rhythm for s in result].count("note_12"), 9)
+
     def test_only_keep_lower_staff_if_there_is_a_clef(self) -> None:
         tokens = [
             EncodedSymbol("clef_G2", "_", "_", "_", "_", "upper"),

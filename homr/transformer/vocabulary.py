@@ -755,15 +755,16 @@ def _remove_tuplets(measure: list[list[EncodedSymbol]]) -> list[list[EncodedSymb
 def _fix_over_eager_tuplets(chords: list[list[EncodedSymbol]]) -> list[list[EncodedSymbol]]:
     """
     The transformer tends to add too many tuplets, so we remove them
-    based on the length of a measurement.
+    where a measure which is too short then has the usual length.
     """
     measures = _group_into_measures(chords)
     mean = _get_typical_duration_of_measures(measures)
     result = []
     for i, measure in enumerate(measures):
-        if _get_duration_of_measure(measure) < mean:
+        without = _remove_tuplets(measure)
+        if _get_duration_of_measure(measure) < mean == _get_duration_of_measure(without):
             eprint("Removing tuplets from measure #", i + 1)
-            result.append(_remove_tuplets(measure))
+            result.append(without)
         else:
             result.append(measure)
     return _flatten_measures(result)
