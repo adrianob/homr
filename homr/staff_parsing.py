@@ -8,6 +8,7 @@ from homr import constants
 from homr.debug import Debug
 from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
+from homr.ledger_lines import MARGIN, correct_far_notes, find_reach
 from homr.model import MultiStaff, Staff
 from homr.number_recognition import read_numbers
 from homr.octave_lines import OctaveLine, add_octave_shifts, assign_octave_lines
@@ -111,15 +112,17 @@ def remove_black_contours_at_edges_of_image(gray: NDArray, unit_size: float) -> 
     return gray
 
 
-def _calculate_region(staff: Staff, regions: StaffRegions) -> NDArray:
+def _calculate_region(staff: Staff, regions: StaffRegions, page: NDArray) -> NDArray:
+    above, below = find_reach(page, staff)
+    margin = MARGIN * staff.average_unit_size
     x_min = staff.min_x - 2 * staff.average_unit_size
     x_max = staff.max_x + 2 * staff.average_unit_size
     y_min = max(
-        staff.min_y - 4 * staff.average_unit_size,
+        staff.min_y - max(margin, above),
         regions.get_start_of_closest_staff_above(staff),
     )
     y_max = min(
-        staff.max_y + 4 * staff.average_unit_size,
+        staff.max_y + max(margin, below),
         regions.get_start_of_closest_staff_below(staff),
     )
     return np.array([int(x_min), int(y_min), int(x_max), int(y_max)])
@@ -132,7 +135,7 @@ def prepare_staff_image(
     Returns the staff image for the transformer, the staff in the coordinates of that image
     and a mapping from the coordinates of that image back to the coordinates of the page.
     """
-    region = _calculate_region(staff, regions)
+    region = _calculate_region(staff, regions, staff_image)
     image_dimensions = get_tr_omr_canvas_size(
         (int(region[3] - region[1]), int(region[2] - region[0]))
     )
@@ -251,10 +254,15 @@ def parse_staff_image(
         if center is not None:
             symbol.image_coordinates = page_to_input_image(staff_to_page(center))
 
-    def get_page_x(symbol: EncodedSymbol) -> float | None:
+    def get_page_center(symbol: EncodedSymbol) -> tuple[float, float] | None:
         center = _get_symbol_center(symbol)
-        return None if center is None else staff_to_page(center)[0]
+        return None if center is None else staff_to_page(center)
 
+    def get_page_x(symbol: EncodedSymbol) -> float | None:
+        center = get_page_center(symbol)
+        return None if center is None else center[0]
+
+    result = correct_far_notes(image, staff, result, get_page_center)
     result = add_octave_shifts(result, octave_lines or [], get_page_x, staff.average_unit_size)
     if debug.debug:
         result_image = staff_image.copy()

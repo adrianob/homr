@@ -116,3 +116,70 @@ def test_without_a_time_signature_bars_vote_with_all_lengths_they_can_have() -> 
 
 def test_bars_which_can_all_have_two_lengths_stay_as_read() -> None:
     assert _values(None, *[_bar(8, 12)] * 5) == [["note_8"] * 12] * 5
+
+
+ACROSS_STAFFS = """note_4 B4 _ _ _ upper&note_8 E3 _ _ _ lower
+note_8 B3 _ _ _ lower
+note_8 E4 _ _ _ upper"""
+
+
+def _read(meter: str, *bars: list[str]) -> list[str]:
+    lines = [HEADER.format(meter), *(line for bar in bars for line in [*bar, BARLINE])]
+    symbols = restore_unmarked_triplets(read_token_lines("\n".join(lines).split("\n")))
+    return [s.rhythm for s in symbols if s.rhythm.startswith("note")]
+
+
+def test_triplets_which_move_from_one_staff_to_the_other() -> None:
+    bars = [[ACROSS_STAFFS] * 2] * 3
+    assert _read("2/4", *bars) == ["note_4", *["note_12"] * 3] * 6
+    assert _read("6/8", *bars) == ["note_4", *["note_8"] * 3] * 6
+
+
+def test_a_long_note_which_nothing_follows_speaks_against_triplets() -> None:
+    first = ACROSS_STAFFS.replace("note_4", "note_8.")
+    values = _read("2/4", *[[first, ACROSS_STAFFS]] * 3)
+    assert values[:4] != ["note_8.", *["note_12"] * 3]
+
+
+def _four_against_three(*left: int) -> str:
+    """Four sixteenths of the right hand against a triplet of the left"""
+    beats = []
+    for i in range(0, len(left), 3):
+        first, second, third = left[i : i + 3]
+        beats.append(
+            f"""note_16 C5 _ _ _ upper&note_{first} C3 _ _ _ lower
+note_16 D5 _ _ _ upper
+note_{second} E3 _ _ _ lower
+note_16 E5 _ _ _ upper
+note_{third} G3 _ _ _ lower
+note_16 F5 _ _ _ upper"""
+        )
+    return "\n".join([*beats, BARLINE])
+
+
+def _left_hand(*bars: str) -> list[str]:
+    lines = "\n".join((HEADER.format("4/4"), *bars)).split("\n")
+    result = restore_unmarked_triplets(read_token_lines(lines))
+    return [s.rhythm for s in result if s.position == "lower" and s.rhythm.startswith("note")]
+
+
+def test_a_misread_note_among_triplets_which_fill_the_bar() -> None:
+    bar = _four_against_three(8, 8, 8, 8, 16, 8, 8, 8, 16, 8, 8, 8)
+    assert _left_hand(*[bar] * 3) == ["note_12"] * 36
+
+
+def test_a_longer_note_of_a_second_voice_above_the_triplets_stays() -> None:
+    bar = _four_against_three(8, 8, 8, 8, 16, 8, 8, 8, 16, 8, 8, 8)
+    bar = bar.replace("note_8 C3 _ _ _ lower", "note_8 C3 _ _ _ lower&note_4 C4 _ _ _ lower", 1)
+    expected = ["note_12", "note_4", *["note_12"] * 11]
+    assert _left_hand(*[bar] * 3) == expected * 3
+
+
+def test_too_many_misread_notes_are_no_evidence() -> None:
+    values = [8, 8, 16, 8, 16, 4, 8, 4, 16, 8, 16, 8]
+    assert _left_hand(*[_four_against_three(*values)] * 3) != ["note_12"] * 36
+
+
+def test_a_hand_which_fills_the_bar_stays() -> None:
+    left = "\n".join(["note_8 C3 _ _ _ lower"] * 8)
+    assert _left_hand(left + "\n" + BARLINE) == ["note_8"] * 8

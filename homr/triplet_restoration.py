@@ -20,6 +20,12 @@ Where both hands play the same unmarked triplets no voice breaks off, but the me
 longer than its time signature. There the notes of one note value are taken as triplets
 if the measure then has exactly the length of its time signature.
 
+Triplets can also move from one staff to the other. Then no staff carries on by itself, but
+something starts in one of them wherever a note ends.
+
+A single note of a triplet which was read with a wrong value hides all this. But a staff which
+has exactly as many notes as triplets need to fill the measure shows it by their number.
+
 The other way round, a plain bass note printed under the first note of a triplet is often
 read as part of it.
 """
@@ -58,6 +64,11 @@ _MAX_MEASURE_LENGTH = 2
 # So many measures must have the same length to outweigh the time signature
 _MIN_USUAL = 3
 
+# A staff shows by the number of its notes that they are triplets if it has at least so many,
+# and at least this share of them was read with the same value
+_MIN_NOTES_IN_STAFF = 6
+_MIN_SHARE_OF_STAFF = 0.75
+
 _METER = re.compile(r"timeSignature(\d+)/(\d+)$")
 _TRIPLET = re.compile(r"note_(6|12|24|48|96)$")
 _PLAIN = re.compile(r"(note|rest)_(4|8|16|32|64)$")
@@ -69,6 +80,13 @@ def _as_triplet(symbol: EncodedSymbol) -> EncodedSymbol:
         return symbol
     result = copy.copy(symbol)
     result.rhythm = f"{match[1]}_{int(match[2]) * 3 // 2}"
+    result._duration = None
+    return result
+
+
+def _as_triplet_of(symbol: EncodedSymbol, value: str) -> EncodedSymbol:
+    result = copy.copy(symbol)
+    result.rhythm = f"{symbol.rhythm.split('_')[0]}_{int(value) * 3 // 2}"
     result._duration = None
     return result
 
@@ -325,11 +343,22 @@ def _correct_meters(
     return result
 
 
+def _carries_on(measure: Measure, triplets: frozenset[int]) -> bool:
+    """
+    If something starts, in either staff, wherever one of the notes ends. This is how it is
+    in triplets which move between the staffs, where no staff carries on by itself.
+    """
+    played = list(_play(measure, triplets))
+    ends = {end for _, notes in played for _, end in notes}
+    return ends <= {start for start, _ in played} | {max(ends, default=Fraction(0))}
+
+
 def _find_uniform_triplets(
     measure: Measure, symbols: list[EncodedSymbol]
 ) -> list[tuple[Fraction, frozenset[int]]]:
     """
-    Takes all notes of one note value as triplets, where this doesn't break off more voices.
+    Takes all notes of one note value as triplets, where this doesn't break off more voices
+    or where they move between the staffs without a gap.
     Returns the length the measure then has together with those notes.
     """
     by_value: dict[str, set[int]] = {}
@@ -342,7 +371,7 @@ def _find_uniform_triplets(
     return [
         (_get_length(measure, indices), indices)
         for indices in map(frozenset, by_value.values())
-        if _count_breaks(measure, indices)[0] <= breaks
+        if _count_breaks(measure, indices)[0] <= breaks or _carries_on(measure, indices)
     ]
 
 
@@ -357,6 +386,57 @@ def _choose_triplets_by_meter(
         return []
     fitting = [t for length, t in _find_uniform_triplets(measure, symbols) if length == meter]
     return fitting[:1]
+
+
+def _find_staff_of_triplets(
+    measure: Measure, symbols: list[EncodedSymbol], meter: Fraction | None
+) -> tuple[str, frozenset[int]] | None:
+    """
+    One staff alone can show that all of its notes are triplets: there are exactly as many as
+    triplets need to fill the measure. A few of them may have been read with another value.
+    Returns their note value and the notes.
+    """
+    if meter is None:
+        return None
+    before = _count_breaks(measure)
+    if before[0] == 0 or _get_length(measure) > _MAX_MEASURE_LENGTH:
+        return None
+    for staff in sorted({voice for chord in measure for voice, _, _ in chord}):
+        chords = [[index for v, _, index in chord if v == staff] for chord in measure]
+        chords = [chord for chord in chords if chord]
+        values = Counter(
+            value for chord in chords for value in {_printed_value(symbols[i]) for i in chord}
+        )
+        value, count = values.most_common(1)[0]
+        if value is None or len(chords) < _MIN_NOTES_IN_STAFF:
+            continue
+        if len(chords) * Fraction(2, 3 * int(value)) != meter:
+            continue
+        if count < _MIN_SHARE_OF_STAFF * len(chords):
+            continue
+        # A longer note in a chord belongs to another voice, unless the whole chord was misread
+        indices = frozenset(
+            index
+            for chord in chords
+            for index in ([i for i in chord if _printed_value(symbols[i]) == value] or chord)
+        )
+        length = Fraction(2, 3 * int(value))
+        as_triplets = [
+            [(v, length if index in indices else duration, index) for v, duration, index in chord]
+            for chord in measure
+        ]
+        if _count_breaks(as_triplets) < before:
+            return value, indices
+    return None
+
+
+def _printed_value(symbol: EncodedSymbol) -> str | None:
+    """The note value as it is printed, the same for a plain note and one of a triplet"""
+    match = _PLAIN.match(symbol.rhythm)
+    if match is not None:
+        return match[2]
+    match = _TRIPLET.match(symbol.rhythm)
+    return None if match is None else str(int(match[1]) * 2 // 3)
 
 
 def _estimate_meter(measures: list[Measure], symbols: list[EncodedSymbol]) -> Fraction | None:
@@ -433,9 +513,32 @@ def restore_unmarked_triplets(symbols: list[EncodedSymbol]) -> list[EncodedSymbo
         if shown[_note_value(symbols, indices)] >= _MIN_TRIPLETS_ON_A_PAGE
         for index in indices
     }
+    staffs = []
+    for measure, in_measure, meter in zip(
+        measures, chosen, _correct_meters(meters, lengths), strict=True
+    ):
+        found = frozenset().union(*in_measure) & triplets
+        restored = [
+            [(v, d * 2 / 3 if index in found else d, index) for v, d, index in chord]
+            for chord in measure
+        ]
+        staffs.append(_find_staff_of_triplets(restored, symbols, meter))
+    shown += Counter(
+        staff[0]
+        for staff, in_measure in zip(staffs, chosen, strict=True)
+        if staff is not None and not in_measure  # otherwise it is counted already
+    )
+    by_staff = {
+        index: staff[0]
+        for staff in staffs
+        if staff is not None and shown[staff[0]] >= _MIN_TRIPLETS_ON_A_PAGE
+        for index in staff[1]
+    }
     not_in_triplet = frozenset().union(*plain)
     return [
-        _as_triplet(symbol)
+        _as_triplet_of(symbol, by_staff[i])
+        if i in by_staff
+        else _as_triplet(symbol)
         if i in triplets
         else _as_plain(symbol)
         if i in not_in_triplet
