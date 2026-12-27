@@ -53,6 +53,14 @@ class TestLedgerLines(unittest.TestCase):
         regions = StaffRegions([MultiStaff([staff], []), MultiStaff([following], [])])
         self.assertEqual(_calculate_region(staff, regions, build_page(6))[3], BOTTOM + 5 * UNIT)
 
+    def test_a_staff_found_twice_keeps_its_region(self) -> None:
+        staff, again = build_staff(), build_staff(TOP + UNIT)
+        regions = StaffRegions([MultiStaff([staff], []), MultiStaff([again], [])])
+        for one in (staff, again):
+            region = _calculate_region(one, regions, build_page(0))
+            self.assertLessEqual(region[1], one.min_y)
+            self.assertGreaterEqual(region[3], one.max_y)
+
     def test_notes_which_fit_change_nothing(self) -> None:
         for lines in range(5):
             self.assertEqual(find_reach(build_page(lines), build_staff()), (0, 0))

@@ -128,6 +128,8 @@ def _calculate_region(staff: Staff, regions: StaffRegions, page: NDArray) -> NDA
         staff.max_y + max(margin, below),
         regions.get_start_of_closest_staff_below(staff),
     )
+    # Staffs which overlap (e.g. a staff which was detected twice) must not cut into this one
+    y_min, y_max = min(y_min, staff.min_y), max(y_max, staff.max_y)
     return np.array([int(x_min), int(y_min), int(x_max), int(y_max)])
 
 
