@@ -8,7 +8,6 @@ from homr import constants
 from homr.debug import Debug
 from homr.dotted_over_triplet import separate_sixteenths
 from homr.duplets import restore_duplets
-from homr.headless_notes import correct_headless_notes
 from homr.image_utils import crop_image_and_return_new_top
 from homr.ledger_lines import MARGIN, correct_far_notes, find_reach, get_staff_space
 from homr.model import MultiStaff, Staff
@@ -275,7 +274,6 @@ def parse_staff_image(
         return None if center is None else center[0]
 
     result = correct_far_notes(image, staff, result, get_page_center)
-    result = correct_headless_notes(image, staff, result, get_page_center)
     result = add_octave_shifts(result, octave_lines or [], get_page_x, staff.average_unit_size)
     if debug.debug:
         result_image = staff_image.copy()
