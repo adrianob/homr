@@ -206,7 +206,8 @@ def _symbol_x(symbol: EncodedSymbol) -> float | None:
 def _staff_extent(gray: NDArray, lines: StaffLines) -> tuple[float, float]:
     """The first and last x at which most staff lines have ink."""
     binary = _binarize(gray)
-    rows = [round(lines.top + i * lines.unit) for i in range(5)]
+    # The outermost line of a staff at the edge of the page can lie beyond the picture
+    rows = [r for i in range(5) if 0 <= (r := round(lines.top + i * lines.unit)) < len(binary)]
     has_lines = (binary[rows].sum(axis=0) >= 3).astype(np.uint8)  # noqa: PLR2004
     # Ignore short gaps, e.g. where a symbol makes the image lighter
     kernel = np.ones(max(1, round(lines.unit)), np.uint8)

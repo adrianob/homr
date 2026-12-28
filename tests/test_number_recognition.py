@@ -13,6 +13,7 @@ from homr.number_recognition import (
     CROP_WIDTH,
     DIGIT_CLASSES,
     Reading,
+    StaffLines,
     _full_measure_rest,
     _measures,
     crop_at,
@@ -59,6 +60,15 @@ def _reader(reading: Reading) -> mock.Mock:
 
 
 class TestNumberRecognition(unittest.TestCase):
+    def test_last_staff_line_beyond_the_picture(self) -> None:
+        gray = np.full((256, 1000), 255, dtype=np.uint8)
+        gray[[176, 196, 216, 236], 50:950] = 0
+
+        intervals, matches = measure_intervals(gray, StaffLines(176, 20), [500.0], 2, False)
+
+        self.assertTrue(matches)
+        self.assertAlmostEqual(intervals[0][0], 50, delta=20)
+
     def test_staff_lines(self) -> None:
         lines = staff_lines(_staff([]), 256)
         assert lines is not None
