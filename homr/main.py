@@ -56,6 +56,7 @@ from homr.title_detection import detect_title, download_ocr_weights
 from homr.transformer.configs import Config, default_config
 from homr.transformer.vocabulary import EncodedSymbol
 from homr.type_definitions import NDArray
+from homr.white_paper import whiten_paper
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
@@ -133,6 +134,7 @@ def load_and_preprocess_predictions(
             "The file format is not supported, please provide a JPG or PNG image file:" + image_path
         )
     image, crop_top_left = autocrop_with_offset(image)
+    image = whiten_paper(image)
     cropped_shape = image.shape
     image = resize_image(image)
     preprocessed = color_adjust.apply_clahe(image)
@@ -214,6 +216,7 @@ def read_page(image_path: str, config: ProcessingConfig) -> tuple[list[list[Enco
             image = cv2.imread(image_path)
             if image is None:
                 raise ValueError("Failed to read " + image_path)
+            image = whiten_paper(image)
             original_shape = image.shape
             image = resize_image(image)
             to_input_image = undo_resize(original_shape, image.shape)
