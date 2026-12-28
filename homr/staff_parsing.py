@@ -261,7 +261,9 @@ def parse_staff_image(
             on_page = staff_to_page(center)
             symbol.image_coordinates = page_to_input_image(on_page)
             if signs is not None:
-                symbol.sign_area = area_of_sign(signs, on_page, get_staff_space(staff))
+                is_small = symbol.lift == "##" or "G" in symbol.rhythm  # or before a grace note
+                unit = get_staff_space(staff)
+                symbol.sign_area = area_of_sign(signs, on_page, unit, image, is_small)
 
     def get_page_center(symbol: EncodedSymbol) -> tuple[float, float] | None:
         center = _get_symbol_center(symbol)
@@ -438,14 +440,14 @@ def parse_staffs(
             if len(result_staff) == 0:
                 eprint("Skipping empty staff", i - 1)
                 continue
-            results[(staff_index, voice)] = result_staff
+            results[staff_index, voice] = result_staff
 
     voices = []
     for voice in range(number_of_voices):
         result_for_voice = []
         for staff_index, slots in enumerate(parts):
             symbols = results.get((staff_index, voice))
-            shown = [results[(staff_index, v)] for v in slots if (staff_index, v) in results]
+            shown = [results[staff_index, v] for v in slots if (staff_index, v) in results]
             if voice not in slots and len(shown) > 0:
                 clefs = next(
                     (

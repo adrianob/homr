@@ -8,6 +8,7 @@ from homr.music_xml import mapping
 from homr.music_xml import model as m
 from homr.music_xml.accidentals import add_accidentals
 from homr.music_xml.builder import get_xml_voice
+from homr.music_xml.slurs import pair_slurs
 from homr.music_xml.tuplets import mark_tuplets
 
 
@@ -53,6 +54,7 @@ def convert_ties(part: m.Part) -> None:
     The model learns slurs and ties as one class, so a tie reaches us as a slur.
     A slur is a tie when it joins a chord to the next chord of its own voice and
     both notes have the same pitch. Ties cross barlines, so this runs per part.
+    Under dots the notes are struck again, only gently: a tied one could have no dot.
     """
     previous: dict[tuple[int, int], list[m.Note]] = {}
     for measure in part.measures:
@@ -60,8 +62,12 @@ def convert_ties(part: m.Part) -> None:
             key = (event[0].staff, event[0].voice)
             before = previous.get(key)
             previous[key] = event
-            if before is not None:
+            if before is not None and not (_is_dotted(before) and _is_dotted(event)):
                 _tie_event(before, event)
+
+
+def _is_dotted(event: list[m.Note]) -> bool:
+    return any(a in ("staccato", "staccatissimo") for n in event for a in n.articulations)
 
 
 def _slur(note: m.Note, slur_type: str) -> m.Slur | None:
@@ -238,7 +244,15 @@ def _write_beams(notes: list[m.Note]) -> None:
             note.beams.append((level, beam))
 
 
-PASSES = [rebalance_voices, convert_ties, add_accidentals, add_stems, convert_beams, mark_tuplets]
+PASSES = [
+    rebalance_voices,
+    convert_ties,
+    pair_slurs,
+    add_accidentals,
+    add_stems,
+    convert_beams,
+    mark_tuplets,
+]
 
 
 def shorten_measure_rests_in_pickup(parts: list[m.Part]) -> None:
