@@ -30,6 +30,8 @@ _FLAT_ABOVE = 1.0
 _TALL = 1.8
 _NARROW = 1.2
 _WIDE = 1.3, 2.4
+# Signs of a chord which touch each other are higher
+_HIGH = 3.0
 _SMALL = 0.75, 1.4
 # Pieces this near to each other belong to one sign, and a piece with less ink is none
 _GAP = 0.4
@@ -85,7 +87,7 @@ def _read_sign(signs: NDArray, x: float, y: float, unit: float, expected: str) -
         is_small = all(_SMALL[0] <= size <= _SMALL[1] for size in (sign.width, sign.height))
         if expected[0] == "#" and abs(sign.y) <= _OFF and is_small:
             return "##"
-        is_two_flats = sign.height >= _TALL and _WIDE[0] <= sign.width <= _WIDE[1]
+        is_two_flats = _TALL <= sign.height <= _HIGH and _WIDE[0] <= sign.width <= _WIDE[1]
         if expected[0] == "b" and -_FLAT_ABOVE <= sign.y <= 0 and is_two_flats:
             return "bb"
     return None

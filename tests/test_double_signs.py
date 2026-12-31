@@ -40,6 +40,9 @@ class TestDoubleSigns(unittest.TestCase):
     def test_two_flats_which_do_not_touch(self) -> None:
         self.assertEqual(read("b", (-1.3, -0.5, 0.8, 2.4), (-2.3, -0.5, 0.8, 2.4)), "bb")
 
+    def test_two_naturals_of_a_chord_which_touch(self) -> None:
+        self.assertIsNone(read("b", (-1.5, 0, 0.8, 2.8), (-2.2, -1.5, 0.8, 2.8)))
+
     def test_the_sign_of_another_note(self) -> None:
         self.assertIsNone(read("#", (-1.5, 1, 1, 1)))
         self.assertIsNone(read("#", (1.5, 0, 1, 1)))

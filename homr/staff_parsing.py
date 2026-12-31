@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 
 from homr import constants
+from homr.beamed_tuplets import restore_beamed_tuplets
 from homr.debug import Debug
 from homr.dotted_over_triplet import separate_sixteenths
 from homr.double_signs import restore_double_signs
@@ -382,7 +383,7 @@ def _measure_rests_like(
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
     symbols = time_staffs_apart(separate_sixteenths(remove_duplicated_symbols(symbols)))
-    return restore_duplets(restore_unmarked_triplets(symbols))
+    return restore_duplets(restore_beamed_tuplets(restore_unmarked_triplets(symbols)))
 
 
 def parse_staffs(
