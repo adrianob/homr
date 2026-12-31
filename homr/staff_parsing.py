@@ -7,6 +7,7 @@ import numpy as np
 from homr import constants
 from homr.debug import Debug
 from homr.dotted_over_triplet import separate_sixteenths
+from homr.double_signs import restore_double_signs
 from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
 from homr.ledger_lines import MARGIN, correct_far_notes, find_reach, get_staff_space
@@ -273,6 +274,8 @@ def parse_staff_image(
         center = get_page_center(symbol)
         return None if center is None else center[0]
 
+    if signs is not None:
+        result = restore_double_signs(signs, staff, result, get_page_center)
     result = correct_far_notes(image, staff, result, get_page_center)
     result = add_octave_shifts(result, octave_lines or [], get_page_x, staff.average_unit_size)
     if debug.debug:
