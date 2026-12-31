@@ -22,6 +22,7 @@ from homr.staff_parsing_tromr import parse_staff_tromr
 from homr.staff_regions import StaffRegions
 from homr.staffs_apart import time_staffs_apart
 from homr.system_repair import _layout
+from homr.tie_curves import find_ties
 from homr.transformer.configs import Config, default_config
 from homr.transformer.vocabulary import EncodedSymbol, remove_duplicated_symbols
 from homr.triplet_restoration import restore_unmarked_triplets
@@ -277,6 +278,7 @@ def parse_staff_image(
     if signs is not None:
         result = restore_double_signs(signs, staff, result, get_page_center)
     result = correct_far_notes(image, staff, result, get_page_center)
+    result = find_ties(image, staff, result, get_page_center)
     result = add_octave_shifts(result, octave_lines or [], get_page_x, staff.average_unit_size)
     if debug.debug:
         result_image = staff_image.copy()

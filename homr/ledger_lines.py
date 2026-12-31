@@ -38,7 +38,7 @@ _WIDTH = (1.5, 3.6)
 _MIN_DISTANCE = 3
 
 _LETTERS = "CDEFGAB"
-_PITCH = re.compile(r"[A-G]\d$")
+PITCH = re.compile(r"[A-G]\d$")
 _CLEF = re.compile(r"clef_([GFC])(\d)")
 _CLEF_NOTES = {"G": "G4", "F": "F3", "C": "C4"}
 
@@ -49,7 +49,7 @@ def find_reach(gray: NDArray, staff: Staff) -> tuple[float, float]:
     anyway.
     """
     unit = get_staff_space(staff)
-    dashes = _keep_dashes(_is_ink(gray), unit)
+    dashes = _keep_dashes(is_ink(gray), unit)
     return _reach(dashes, staff, unit, 0, -1), _reach(dashes, staff, unit, -1, 1)
 
 
@@ -58,7 +58,7 @@ def get_staff_space(staff: Staff) -> float:
     return float(np.median([(p.y[4] - p.y[0]) / 4 for p in staff.grid]))
 
 
-def _is_ink(gray: NDArray) -> NDArray:
+def is_ink(gray: NDArray) -> NDArray:
     level, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     return gray <= level
 
@@ -126,7 +126,7 @@ def correct_far_notes(
     their ledger lines. get_center tells where a symbol is on the page.
     """
     unit = get_staff_space(staff)
-    ink = _is_ink(gray)
+    ink = is_ink(gray)
     dashes = _keep_dashes(ink, unit)
     bottom_position = "lower" if staff.is_grandstaff else "upper"
     pitches: dict[int, tuple[str, str]] = {}
@@ -188,7 +188,7 @@ def _chords(
         elif symbol.rhythm.startswith("keySignature"):
             key = key_signature_alters(int(symbol.rhythm.split("_")[1]))
         elif symbol.rhythm.startswith("note") and symbol.position == position:
-            if _PITCH.match(symbol.pitch):
+            if PITCH.match(symbol.pitch):
                 notes.append(i)
     if notes:
         yield notes, clef, key

@@ -64,6 +64,40 @@ def convert_ties(part: m.Part) -> None:
             previous[key] = event
             if before is not None and not (_is_dotted(before) and _is_dotted(event)):
                 _tie_event(before, event)
+    _tie_across_voices(part)
+
+
+def _tie_across_voices(part: m.Part) -> None:
+    """
+    A held note can go on in another voice of its staff, or while others move in its own. So
+    a note which ends when one of the same pitch starts is tied to it if a curve goes from one to
+    the other: the model saw both ends, or the page shows it.
+    """
+    starting: dict[tuple[int, int, m.Pitch], list[m.Note]] = defaultdict(list)
+    ending: list[tuple[int, m.Note]] = []
+    now = 0
+    for measure in part.measures:
+        notes = [n for n in measure.notes() if n.pitch is not None and not n.is_grace]
+        for note in notes:
+            starting[now + note.start, note.staff, note.pitch.key()].append(note)
+            ending.append((now + note.end, note))
+        now += measure.end()
+    for end, note in ending:
+        if "start" in note.ties or note.pitch is None or _is_dotted([note]):
+            continue
+        for held in starting.get((end, note.staff, note.pitch.key()), []):
+            if held is note or "stop" in held.ties or _is_dotted([held]):
+                continue
+            begins, ends = _slur(note, "start"), _slur(held, "stop")
+            is_seen = note.tie_start is not None and note.tie_start == held.tie_stop
+            if not is_seen and (begins is None or ends is None):
+                continue
+            if begins is not None and ends is not None:
+                note.slurs.remove(begins)
+                held.slurs.remove(ends)
+            note.ties.append("start")
+            held.ties.insert(0, "stop")
+            break
 
 
 def _is_dotted(event: list[m.Note]) -> bool:

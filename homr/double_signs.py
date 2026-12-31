@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from homr.circle_of_fifths import key_signature_alters
-from homr.ledger_lines import _PITCH, _edge_of_staff, _step, get_staff_space
+from homr.ledger_lines import PITCH, _edge_of_staff, _step, get_staff_space
 from homr.model import Staff
 from homr.transformer.vocabulary import EncodedSymbol, empty, nonote
 from homr.type_definitions import NDArray
@@ -91,7 +91,7 @@ def _read_sign(signs: NDArray, x: float, y: float, unit: float, expected: str) -
     return None
 
 
-def _height(staff: Staff, position: str, clef: str, pitch: str, x: float) -> float | None:
+def find_height(staff: Staff, position: str, clef: str, pitch: str, x: float) -> float | None:
     """Where a note of this name is printed"""
     lowest = _edge_of_staff(clef, 1)
     if lowest is None:
@@ -126,12 +126,12 @@ def restore_double_signs(
             altered = {}
         elif "barline" in rhythm or "repeat" in rhythm:
             altered = {}
-        elif rhythm.startswith("note") and _PITCH.match(symbol.pitch):
+        elif rhythm.startswith("note") and PITCH.match(symbol.pitch):
             place = symbol.position, symbol.pitch
             expected = altered.get(place, _BY_KEY[key.get(symbol.pitch[0], 0)])
             center = get_center(symbol)
             clef = clefs.get(symbol.position, "")
-            y = center and _height(staff, symbol.position, clef, symbol.pitch, center[0])
+            y = center and find_height(staff, symbol.position, clef, symbol.pitch, center[0])
             if symbol.lift in (empty, "N") and expected != empty and center and y is not None:
                 sign = _read_sign(signs, center[0], y, unit, expected)
                 if sign is None and expected in ("##", "bb"):  # it counts for the whole measure

@@ -400,6 +400,7 @@ class PartBuilder:
             note.beam_state = mapping.BEAMS[beam]  # completed by passes.convert_beams
         self.add_articulations(note, symbol.articulation)
         self.add_slurs(note, slurs, staff)
+        note.tie_start, note.tie_stop = symbol.tie_start, symbol.tie_stop
         if symbol.image_coordinates is not None:
             x, y = symbol.image_coordinates
             note.image_position = (round(x), round(y))

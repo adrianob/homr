@@ -285,17 +285,15 @@ def build_articulation() -> dict[str, int]:
 
     # Combinations found in PDMX and Lieder. Appended last so the indices
     # of the tokens above stay the same.
-    articulation.extend(
-        [
-            "accent_accentStrong_tremolo",
-            "accent_arpeggiate_staccatissimo",
-            "accent_fermata_trill",
-            "fermata_mordent_staccato_trill",
-            "fermata_staccatissimo",
-            "mordent_staccato",
-            "mordent_trill",
-        ]
-    )
+    articulation.extend([
+        "accent_accentStrong_tremolo",
+        "accent_arpeggiate_staccatissimo",
+        "accent_fermata_trill",
+        "fermata_mordent_staccato_trill",
+        "fermata_staccatissimo",
+        "mordent_staccato",
+        "mordent_trill",
+    ])
 
     return build_dict(articulation)
 
@@ -468,6 +466,9 @@ class EncodedSymbol:
         self.image_coordinates: tuple[float, float] | None = None
         # How much of an accidental the page shows before the note, see seen_signs.py
         self.sign_area: float | None = None
+        # The numbers of the ties which the page shows to and from the note, see tie_curves.py
+        self.tie_start: int | None = None
+        self.tie_stop: int | None = None
         self._duration: SymbolDuration | None = None
 
     def is_tuplet(self) -> bool:
