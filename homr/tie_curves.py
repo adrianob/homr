@@ -70,32 +70,43 @@ def _without_staff_lines(thin: NDArray, staff: Staff, unit: float) -> NDArray:
     xs = np.arange(max(0, int(staff.min_x)), min(width, int(staff.max_x) + 1))
     for line in range(len(staff.grid[0].y)):
         ys = np.interp(xs, [p.x for p in staff.grid], [p.y[line] for p in staff.grid])
-        for x, y in zip(xs, np.round(ys).astype(int), strict=True):
-            top, bottom = max(1, y - reach), min(height - 1, y + reach + 1)
-            # If the ink goes on beyond it, a curve is crossing
-            if top < bottom and not thin[top - 1, x] and not thin[bottom, x]:
-                result[top:bottom, x] = False
+        middle = np.round(ys).astype(int)
+        top, bottom = np.maximum(1, middle - reach), np.minimum(height - 1, middle + reach + 1)
+        on_page = top < bottom
+        columns, top, bottom = xs[on_page], top[on_page], bottom[on_page]
+        # If the ink goes on beyond it, a curve is crossing
+        ends = ~thin[top - 1, columns] & ~thin[bottom, columns]
+        columns, top, bottom = columns[ends], top[ends], bottom[ends]
+        for row in range(2 * reach + 1):
+            inside = top + row < bottom
+            result[top[inside] + row, columns[inside]] = False
     return result
+
+
+_T = np.linspace(0, 1, _POINTS)
+# Every shape of a bow: how far its points are from the line between the heads
+_BOWS = (_OFF[:, None, None] + _BOW[None, :, None] * 4 * _T * (1 - _T)).reshape(-1, 1, _POINTS)
 
 
 def measure_bow(thin: NDArray, start: Point, end: Point, unit: float) -> float:
     """How much of the best bow between the middles of two heads is there, 1 is all of it"""
-    t = np.linspace(0, 1, _POINTS)
     height, width = thin.shape
-    best = 0.0
-    for before in _INSET:
-        for after in _INSET:
-            x1, x2 = start[0] + before * unit, end[0] - after * unit
-            if x2 - x1 < _SHORTEST * unit:
-                continue
-            xs = x1 + (x2 - x1) * t
-            base = np.interp(xs, (start[0], end[0]), (start[1], end[1]))
-            bows = unit * (_OFF[:, None, None] + _BOW[None, :, None] * 4 * t * (1 - t))
-            columns = np.clip(np.round(xs).astype(int), 0, width - 1)
-            for ys in (base - bows, base + bows):
-                rows = np.clip(np.round(ys).astype(int), 0, height - 1)
-                best = max(best, float(thin[rows, columns].mean(axis=-1).max()))
-    return best
+    x1 = np.repeat(start[0] + _INSET * unit, len(_INSET))
+    x2 = np.tile(end[0] - _INSET * unit, len(_INSET))
+    fits = x2 - x1 >= _SHORTEST * unit
+    if not fits.any():
+        return 0.0
+    xs = x1[fits, None] + (x2 - x1)[fits, None] * _T
+    base = np.interp(xs, (start[0], end[0]), (start[1], end[1]))
+    columns = np.clip(np.round(xs).astype(int), 0, width - 1)
+    # The points by their place in the page as one long row, which is faster
+    ink, best = thin.ravel(), 0
+    for bows in (base - unit * _BOWS, base + unit * _BOWS):
+        rows = np.clip(np.rint(bows, out=bows).astype(np.intp), 0, height - 1)
+        rows *= width
+        rows += columns
+        best = max(best, int(np.count_nonzero(ink[rows], axis=-1).max()))
+    return best / _POINTS
 
 
 def _with(symbol: EncodedSymbol, name: str, number: int) -> EncodedSymbol:
