@@ -30,9 +30,11 @@ def test_a_note_says_how_likely_it_and_another_one_of_the_chord_are() -> None:
         _symbol({"note_8": 0.75, "chord": 0.25}, {"F5": 1.0}),
     ]
     remember_chords(notes)
-    assert describe(notes[0], 0) == "there: 0.90 pitch: 0.70 D5 0.30 lift: 1.00 stops: 0.60 "
+    expected = "there: 0.90 value: 1.00 pitch: 0.70 D5 0.30 lift: 1.00 stops: 0.60 "
+    assert describe(notes[0], 0) == expected
     assert describe(notes[1], 0) == ""
-    assert describe(notes[2], 0) == "there: 0.80 more: 0.25 pitch: 1.00 lift: 1.00 stops: 0.60 "
+    expected = "there: 0.80 more: 0.25 value: 1.00 pitch: 1.00 lift: 1.00 stops: 0.60 "
+    assert describe(notes[2], 0) == expected
 
 
 def test_other_pitches_are_shifted_as_the_note_is() -> None:

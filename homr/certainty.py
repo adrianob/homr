@@ -52,6 +52,10 @@ def describe(symbol: EncodedSymbol, octaves: int) -> str:
         result.append(f"there: {symbol.there:.2f}")
     if symbol.more is not None and symbol.more >= _LEAST:
         result.append(f"more: {symbol.more:.2f}")
+    of_notes = _of_notes(symbol)
+    if of_notes > 0:
+        value = _probabilities(symbol, 0).get(symbol.rhythm, 0.0) / of_notes
+        result.append(f"value: {value:.2f}")
     for name, head, read in (("pitch", 1, symbol.pitch), ("lift", 2, symbol.lift)):
         found = _probabilities(symbol, head)
         text = f"{name}: {found.get(read, 0.0):.2f}"
