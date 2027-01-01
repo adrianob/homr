@@ -2,8 +2,14 @@
 import cv2
 import numpy as np
 
-from homr.model import MultiStaff, Staff, StaffPoint
-from homr.octave_lines import OctaveLine, add_octave_shifts, assign_octave_lines, find_octave_lines
+from homr.bounding_boxes import BoundingEllipse
+from homr.model import MultiStaff, Note, Staff, StaffPoint
+from homr.octave_lines import (
+    OctaveLine,
+    add_octave_shifts,
+    assign_octave_lines,
+    find_octave_lines,
+)
 from homr.transformer.vocabulary import EncodedSymbol
 from homr.type_definitions import NDArray
 
@@ -51,6 +57,34 @@ def test_an_8_with_a_pedal_line_through_it_is_known_from_another_line() -> None:
     assert [line.has_figure for line in find_octave_lines(both, UNIT)] == [True, True]
 
 
+def _solid(figure: str = "8", left: bool = False, bow: int = 0) -> NDArray:
+    page = _page(figure=figure)
+    page[140:160, 236:] = 230
+    for x in range(240, 700):
+        y = 150 - round(bow * (1 - ((x - 470) / 230) ** 2))
+        page[y : y + 2, x] = 0
+    page[152:170, 698:700] = 0
+    if left:
+        page[150:152, 60:190] = 0
+    return page
+
+
+def test_a_solid_line_is_one_if_it_starts_at_an_8() -> None:
+    [line] = find_octave_lines(_solid(), UNIT)
+    assert line.has_figure
+    assert abs(line.start - 200) < 8
+    assert abs(line.end - 700) < 5
+    assert find_octave_lines(_solid(figure="3"), UNIT) == []
+
+
+def test_the_bracket_of_an_octuplet_is_no_octave_line() -> None:
+    assert find_octave_lines(_solid(left=True), UNIT) == []
+
+
+def test_a_slur_after_a_fingering_is_no_octave_line() -> None:
+    assert find_octave_lines(_solid(bow=12), UNIT) == []
+
+
 def test_dashes_after_a_word_are_no_octave_line_even_if_another_line_is() -> None:
     both = np.vstack([_page(figure="8va"), _page(figure="rit")])
     assert [line.has_figure for line in find_octave_lines(both, UNIT)] == [True, False]
@@ -78,7 +112,8 @@ def test_dashes_without_an_8_need_the_transformer_to_agree() -> None:
 
 def test_a_line_replaces_what_the_transformer_reports() -> None:
     wrong = [
-        EncodedSymbol(r, "_", "_", "_", "_", "upper") for r in ("octaveShift_8va", "octaveShiftStop")
+        EncodedSymbol(r, "_", "_", "_", "_", "upper")
+        for r in ("octaveShift_8va", "octaveShiftStop")
     ]
     notes = [_note(p) for p in ("C5", "D5", "E5")]
     x = {"C5": 300.0, "D5": 400.0, "E5": 800.0, "octaveShift_8va": 790, "octaveShiftStop": 810}
@@ -140,6 +175,19 @@ def _between(staff_above: float, staff_below: float) -> tuple[str, str]:
 def test_a_line_between_two_systems_belongs_to_the_high_notes_below_it() -> None:
     assert _between(3, 7.5) == ("below", "octaveShift_8va")
     assert _between(3, 9.8) == ("above", "octaveShift_8vb")
+
+
+def test_low_notes_above_a_line_have_it_rather_than_others_below_it() -> None:
+    page = _page()
+    y = find_octave_lines(page, UNIT)[0].y
+    staffs = [_staff_at(y - 7 * UNIT), _staff_at(y + 8 * UNIT)]
+    for staff, height in zip(staffs, (5.5, 1.0), strict=True):
+        point = staff.staffs[0].grid[0]
+        box = BoundingEllipse(((400, point.y[0] + height * UNIT), (20, 16), 0), np.zeros((1, 1)))
+        staff.staffs[0].add_symbol(Note(box, 0, None, None))
+    lines = assign_octave_lines(page, staffs)
+    [(_, _, token)] = lines[id(staffs[0].staffs[0])]
+    assert token == "octaveShift_8vb"
 
 
 def test_only_covered_notes_are_shifted() -> None:

@@ -1,6 +1,6 @@
 """
 Finds octave lines: an "8", "8va" or "8vb" followed by a dotted or dashed line, which moves the
-notes it covers by an octave.
+notes it covers by an octave. Some engravers draw a solid line.
 
 The line is found in the picture: a row of small marks at one height with a regular spacing,
 which no other notation close to a staff has, except for the dashes after words such as
@@ -20,8 +20,12 @@ import cv2
 import numpy as np
 
 from homr.model import MultiStaff, Staff
-from homr.simple_logging import eprint
-from homr.transformer.vocabulary import OCTAVE_SHIFT_STOP, EncodedSymbol, empty, is_lower_position
+from homr.transformer.vocabulary import (
+    OCTAVE_SHIFT_STOP,
+    EncodedSymbol,
+    empty,
+    is_lower_position,
+)
 from homr.type_definitions import NDArray
 
 # All sizes are in units, the distance between two staff lines
@@ -35,11 +39,19 @@ _MIN_MARKS = 4
 _MIN_MARKS_WITHOUT_FIGURE = 6
 # How far the spacing of the marks may be from their median spacing
 _SPACING_TOLERANCE = 0.4
+# A solid line, which may have a hook at its end, and how close to the 8 it starts
+_MIN_SOLID = 4.0
+_MAX_HOOK = 3.0
+_MAX_THICKNESS = 0.3
+_MAX_BEND = 0.12
+_SOLID_DISTANCE = 3.0
 # How far from the staff a line may be, and how much closer a staff above the line must
 # be than the one below it: a line belongs to the staff below, unless it is an 8vb. High
 # notes keep a line far from its own staff, and close to the staff above in a dense page.
+# If notes of both are known, those further out are more likely to have a line.
 _REACH = 10
 _PREFER_BELOW = 6
+_PREFER_FAR_NOTES = 3
 # The figure at the start of the line
 _FIGURE_HEIGHT = (0.8, 3.0)
 _FIGURE_DISTANCE = 5.0
@@ -87,7 +99,9 @@ def _follow(first: _Mark, marks: list[_Mark], unit: float) -> list[_Mark]:
         if gap > (_MAX_GAP if len(row) < _MIN_MARKS else _MAX_HIDDEN) * unit:
             break
         if len(row) > 1:
-            spacing = float(np.median([b.left - a.left for a, b in zip(row, row[1:], strict=False)]))
+            spacing = float(
+                np.median([b.left - a.left for a, b in zip(row, row[1:], strict=False)])
+            )
             step = mark.left - last.left
             if step < (1 - _SPACING_TOLERANCE) * spacing:
                 continue
@@ -107,7 +121,52 @@ def _is_an_8(component: NDArray) -> bool:
     return sum(1 for h in hierarchy[0] if h[3] >= 0) == _HOLES_IN_AN_8
 
 
-def _looks_like(ink: NDArray, figure: tuple[int, int, int, int], x: int, y: int, unit: float) -> bool:
+def _is_solid_line(component: NDArray, unit: float) -> bool:
+    """If it is a thin and straight line, with nothing else than a hook at its end."""
+    columns = component.sum(axis=0)
+    thin = max(2, _MAX_THICKNESS * unit)
+    if np.count_nonzero((columns > 0) & (columns <= thin)) < 0.95 * len(columns):
+        return False
+    x = np.flatnonzero((columns > 0) & (columns <= thin))
+    y = (component * np.arange(component.shape[0])[:, None]).sum(axis=0)[x] / columns[x]
+    if len(x) < 2:  # noqa: PLR2004
+        return True
+    off = np.abs(y - np.polyval(np.polyfit(x, y, 1), x))
+    return float(np.amax(off)) <= max(1, _MAX_BEND * unit)
+
+
+def _is_in_a_bracket(ink: NDArray, figure: tuple[int, int, int, int], unit: float) -> bool:
+    """If a line ends left of the figure, as in the bracket of a tuplet."""
+    x, y, _, h = figure
+    area = ink[max(0, y - h // 2) : y + h + h // 2, max(0, x - round(_SOLID_DISTANCE * unit)) : x]
+    if area.size == 0:
+        return False
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(area, connectivity=8)
+    return any(
+        w >= 0.5 * _SOLID_DISTANCE * unit
+        and _is_solid_line((labels[:, left : left + w] == label).astype(np.uint8), unit)
+        for label, (left, _, w, _, _) in enumerate(stats)
+        if label > 0
+    )
+
+
+def _find_solid(
+    ink: NDArray, figure: tuple[int, int, int, int], solid: list[_Mark], unit: float
+) -> OctaveLine | None:
+    """The line right of the 8"""
+    x, y, w, h = figure
+    for line in solid:
+        is_beside = 0 < line.left - (x + w) < _SOLID_DISTANCE * unit
+        if is_beside and y - 0.3 * h <= line.y <= y + 1.3 * h:
+            if _is_in_a_bracket(ink, figure, unit):
+                return None
+            return OctaveLine(float(x), line.right, line.y, True)
+    return None
+
+
+def _looks_like(
+    ink: NDArray, figure: tuple[int, int, int, int], x: int, y: int, unit: float
+) -> bool:
     """If the figure is at this place too, whatever else runs through it there."""
     left, top, w, h = figure
     pattern = ink[top : top + h, left : left + w]
@@ -130,11 +189,16 @@ def find_octave_lines(gray: NDArray, unit: float) -> list[OctaveLine]:
     _, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     marks: list[_Mark] = []
     figures: list[tuple[int, int, int, int]] = []
+    solid: list[_Mark] = []
     for label, (x, y, w, h, area) in enumerate(stats):
         if label == 0 or area < 2:  # noqa: PLR2004
             continue
         if h <= max(2, _MAX_MARK_HEIGHT * unit) and w <= _MAX_MARK_WIDTH * unit:
             marks.append(_Mark(x, x + w, y + h / 2))
+        elif w >= _MIN_SOLID * unit and h <= _MAX_HOOK * unit:
+            component = (labels[y : y + h, x : x + w] == label).astype(np.uint8)
+            if _is_solid_line(component, unit):
+                solid.append(_Mark(x, x + w, y + int(component.sum(axis=1).argmax())))
         elif _FIGURE_HEIGHT[0] * unit <= h <= _FIGURE_HEIGHT[1] * unit and w <= 1.2 * h:
             if _is_an_8(np.pad((labels[y : y + h, x : x + w] == label).astype(np.uint8), 1)):
                 figures.append((x, y, w, h))
@@ -142,6 +206,10 @@ def find_octave_lines(gray: NDArray, unit: float) -> list[OctaveLine]:
     lines: list[OctaveLine] = []
     clear: list[tuple[tuple[int, int, int, int], _Mark]] = []
     for x, y, w, h in sorted(figures):
+        drawn = _find_solid(ink, (x, y, w, h), solid, unit)
+        if drawn is not None:
+            _add_line(lines, drawn, unit)
+            continue
         best: list[_Mark] = []
         for i, mark in enumerate(marks):
             if not 0 < mark.left - (x + w) < _FIGURE_DISTANCE * unit:
@@ -195,6 +263,20 @@ def _single_staffs(staffs: list[MultiStaff]) -> list[tuple[Staff, str, int]]:
     return result
 
 
+def _reach_of_notes(line: OctaveLine, staff: Staff, top: int, direction: int) -> float | None:
+    """How far up (1) or down (-1) from the middle of these five lines most notes along it go."""
+    heights = []
+    for note in staff.get_notes():
+        x, y = note.center
+        point = staff.get_at(x)
+        if not line.start <= x <= line.end or point is None or len(point.y) < top + 5:
+            continue
+        lines = [point.y[i + 2] for i in range(0, len(point.y) - 4, 5)]
+        if min(lines, key=lambda middle: abs(middle - y)) == point.y[top + 2]:
+            heights.append(direction * (point.y[top + 2] - y) / point.average_unit_size)
+    return float(np.percentile(heights, 80)) if heights else None
+
+
 def assign_octave_lines(
     gray: NDArray, staffs: list[MultiStaff]
 ) -> dict[int, list[tuple[OctaveLine, str, str]]]:
@@ -208,7 +290,8 @@ def assign_octave_lines(
     unit = float(np.median([np.median(np.diff(p.y[:5])) for s, _, _ in singles for p in s.grid]))
     result: dict[int, list[tuple[OctaveLine, str, str]]] = {}
     for line in find_octave_lines(gray, unit):
-        nearest: tuple[float, Staff, str, str] | None = None
+        over: tuple[float, Staff, str, int] | None = None
+        under: tuple[float, Staff, str, int] | None = None
         for staff, position, top in singles:
             if line.end < staff.min_x or line.start > staff.max_x:
                 continue
@@ -218,15 +301,22 @@ def assign_octave_lines(
                 continue
             above = (point.y[top] - line.y) / unit
             below = (line.y - point.y[top + 4]) / unit
-            for distance, extra, token in (
-                (above, 0, "octaveShift_8va"),
-                (below, _PREFER_BELOW, "octaveShift_8vb"),
-            ):
-                if 0 < distance < _REACH and (nearest is None or distance + extra < nearest[0]):
-                    nearest = (distance + extra, staff, position, token)
+            if 0 < above < _REACH and (over is None or above < over[0]):
+                over = (above, staff, position, top)
+            if 0 < below < _REACH and (under is None or below < under[0]):
+                under = (below, staff, position, top)
+        nearest = over or under
         if nearest is None:
             continue
-        _, staff, position, token = nearest
+        if over is not None and under is not None:
+            high = _reach_of_notes(line, over[1], over[3], 1)
+            low = _reach_of_notes(line, under[1], under[3], -1)
+            extra = float(_PREFER_BELOW)
+            if high is not None and low is not None:
+                extra = _PREFER_FAR_NOTES * (high - low)
+            nearest = under if under[0] + extra < over[0] else over
+        token = "octaveShift_8va" if nearest is over else "octaveShift_8vb"
+        _, staff, position, _ = nearest
         result.setdefault(id(staff), []).append((line, position, token))
     return result
 
