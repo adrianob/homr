@@ -434,6 +434,11 @@ def kern_to_symbol_duration(kern: str) -> SymbolDuration:
 OTHER_VOICE = {"upper": "upper2", "upper2": "upper", "lower": "lower2", "lower2": "lower"}
 
 
+# For the heads rhythm, pitch, lift, position, articulation and slur the best choices, each with
+# the logarithm of its probability
+Options = list[list[tuple[str, float]]]
+
+
 class EncodedSymbol:
     """
     A musical symbol split into the different decoder branches.
@@ -469,6 +474,11 @@ class EncodedSymbol:
         # The numbers of the ties which the page shows to and from the note, see tie_curves.py
         self.tie_start: int | None = None
         self.tie_stop: int | None = None
+        # What else each head of the transformer could have chosen, see decoder_inference.py
+        self.options: Options | None = None
+        # How likely it is that the note is there, and that the chord has another one after it
+        self.there: float | None = None
+        self.more: float | None = None
         self._duration: SymbolDuration | None = None
 
     def is_tuplet(self) -> bool:

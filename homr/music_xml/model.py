@@ -57,6 +57,7 @@ class Note:
     slurs: list[Slur] = field(default_factory=list)
     image_position: tuple[int, int] | None = None
     sign_area: float | None = None  # see seen_signs.py
+    certainty: str = ""  # see certainty.py
     tie_start: int | None = None  # see tie_curves.py
     tie_stop: int | None = None
     start: int = 0  # in divisions from the start of the measure

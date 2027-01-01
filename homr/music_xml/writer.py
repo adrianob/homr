@@ -154,7 +154,7 @@ def _note(parent: ET.Element, note: m.Note) -> None:  # noqa: C901
         # Whether the page agrees with a printed sign
         with_area = note.accidental is not None and note.sign_area is not None
         sign = f"sign: {note.sign_area:.2f} " if with_area else ""
-        xml.append(ET.Comment(f" imgpos: {x}, {y} {sign}"))
+        xml.append(ET.Comment(f" imgpos: {x}, {y} {sign}{note.certainty}"))
 
 
 def _notations(note_xml: ET.Element, note: m.Note) -> None:

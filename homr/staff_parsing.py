@@ -6,12 +6,14 @@ import numpy as np
 
 from homr import constants
 from homr.beamed_tuplets import restore_beamed_tuplets
+from homr.certainty import remember_chords
 from homr.debug import Debug
 from homr.dotted_over_triplet import separate_sixteenths
 from homr.double_signs import restore_double_signs
 from homr.duplets import restore_duplets
 from homr.image_utils import crop_image_and_return_new_top
 from homr.ledger_lines import MARGIN, correct_far_notes, find_reach, get_staff_space
+from homr.likely_measures import restore_likely_measures
 from homr.model import MultiStaff, Staff
 from homr.number_recognition import read_numbers
 from homr.octave_lines import OctaveLine, add_octave_shifts, assign_octave_lines
@@ -26,6 +28,7 @@ from homr.system_repair import _layout
 from homr.tie_curves import find_ties
 from homr.transformer.configs import Config, default_config
 from homr.transformer.vocabulary import EncodedSymbol, remove_duplicated_symbols
+from homr.tremolos import share_tremolos
 from homr.triplet_restoration import restore_unmarked_triplets
 from homr.type_definitions import NDArray
 
@@ -382,8 +385,12 @@ def _measure_rests_like(
 
 
 def _clean_up_voice(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
-    symbols = time_staffs_apart(separate_sixteenths(remove_duplicated_symbols(symbols)))
-    return restore_duplets(restore_beamed_tuplets(restore_unmarked_triplets(symbols)))
+    remember_chords(symbols)
+    symbols = share_tremolos(remove_duplicated_symbols(symbols))
+    symbols = time_staffs_apart(separate_sixteenths(symbols))
+    return restore_likely_measures(
+        restore_duplets(restore_beamed_tuplets(restore_unmarked_triplets(symbols)))
+    )
 
 
 def parse_staffs(

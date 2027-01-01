@@ -5,6 +5,7 @@ from collections.abc import Callable
 from fractions import Fraction
 
 from homr import constants
+from homr.certainty import describe
 from homr.music_xml import mapping
 from homr.music_xml import model as m
 from homr.music_xml.tokens import (
@@ -405,6 +406,8 @@ class PartBuilder:
             x, y = symbol.image_coordinates
             note.image_position = (round(x), round(y))
             note.sign_area = symbol.sign_area
+            octaves = self.clef_octaves.get(staff, 0) + self.shift_octaves.get(staff, 0)
+            note.certainty = describe(symbol, octaves)
         return note
 
     def add_articulations(self, note: m.Note, articulations: str) -> None:

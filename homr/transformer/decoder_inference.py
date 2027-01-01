@@ -7,8 +7,12 @@ from homr.onnx_providers import gpu_providers
 from homr.simple_logging import eprint
 from homr.threads import session_options
 from homr.transformer.configs import Config
-from homr.transformer.vocabulary import EncodedSymbol
+from homr.transformer.vocabulary import EncodedSymbol, Options
 from homr.type_definitions import NDArray
+
+# What else a symbol could have been: so many choices of every head, unless they are less likely
+_CHOICES = 4
+_LEAST_LIKELY = -9.0
 
 
 class ScoreDecoder:
@@ -143,6 +147,7 @@ class ScoreDecoder:
                 position=position_token[0],
                 coordinates=attention,
             )
+            symbol.options = self.get_options(outputs[:6])
             symbols.append(symbol)
 
             out_lift = np.concatenate((out_lift, lift_sample), axis=-1)
@@ -152,6 +157,20 @@ class ScoreDecoder:
             out_slurs = np.concatenate((out_slurs, slur_sample), axis=-1)
 
         return symbols
+
+    def get_options(self, outputs: list[Any]) -> Options:
+        vocabularies = (
+            self.inv_rhythm_vocab,
+            self.inv_pitch_vocab,
+            self.inv_lift_vocab,
+            self.inv_position_vocab,
+            self.inv_articulation_vocab,
+            self.inv_slur_vocab,
+        )
+        return [
+            best_choices(output.numpy()[0, -1], vocabulary)
+            for output, vocabulary in zip(outputs, vocabularies, strict=True)
+        ]
 
     def init_cache(self, cache_len: int = 0) -> tuple[list[NDArray], list[str], list[str]]:
         cache = []
@@ -179,6 +198,14 @@ class ScoreDecoder:
             input_names.append(f"cache_in{i}")
             output_names.append(f"cache_out{i}")
         return cache, input_names, output_names
+
+
+def best_choices(logits: NDArray, vocabulary: dict[int, str]) -> list[tuple[str, float]]:
+    """The best choices of a head with the logarithms of their probabilities, the best one first."""
+    exact = logits.astype(np.float64)
+    likely = exact - np.logaddexp.reduce(exact)
+    best = np.argsort(-likely)[:_CHOICES]
+    return [(vocabulary[int(i)], float(likely[i])) for i in best if likely[i] > _LEAST_LIKELY]
 
 
 def detokenize(tokens: NDArray, vocab: dict[int, str]) -> list[str]:
