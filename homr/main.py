@@ -53,7 +53,7 @@ from homr.staff_parsing import parse_staffs
 from homr.staff_position_save_load import load_staff_positions, save_staff_positions
 from homr.system_repair import repair_systems
 from homr.title_detection import detect_title, download_ocr_weights
-from homr.transformer.configs import Config, default_config
+from homr.transformer.configs import SCANS_MODEL, Config, default_config, scans_config
 from homr.transformer.vocabulary import EncodedSymbol
 from homr.type_definitions import NDArray
 from homr.white_paper import whiten_paper
@@ -427,11 +427,14 @@ def get_all_image_files_in_folder(folder: str) -> list[str]:
 
 def download_weights(segnet_use_gpu: bool, transformer_use_gpu: bool, coreml_encoder: bool) -> None:
     base_url = "https://github.com/liebharc/homr/releases/download/onnx_checkpoints/"
+    scans_url = "https://github.com/adrianob/homr/releases/download/scans-1/"
     models = [segnet_path_onnx_fp16 if segnet_use_gpu else segnet_path_onnx]
     if transformer_use_gpu:
         # CUDA runs the whole transformer on the fp16 models.
         models.append(default_config.filepaths.encoder_path_fp16)
         models.append(default_config.filepaths.decoder_path_fp16)
+        scans = scans_config(default_config).filepaths
+        models += [scans.encoder_path_fp16, scans.decoder_path_fp16]
     else:
         # On the CPU EP the fp32 models are faster, and the CoreML EP cannot run
         # the decoder, so the decoder always uses fp32. The CoreML encoder, when
@@ -441,6 +444,11 @@ def download_weights(segnet_use_gpu: bool, transformer_use_gpu: bool, coreml_enc
         else:
             models.append(default_config.filepaths.encoder_path)
         models.append(default_config.filepaths.decoder_path)
+        scans = scans_config(default_config).filepaths
+        models += [
+            scans.encoder_path_fp16 if coreml_encoder else scans.encoder_path,
+            scans.decoder_path,
+        ]
     from homr import staff_relations  # noqa: PLC0415
 
     models.append(staff_relations.model_path)
@@ -460,7 +468,7 @@ def download_weights(segnet_use_gpu: bool, transformer_use_gpu: bool, coreml_enc
             eprint(f"Downloading {base_name}")
             try:
                 zip_name = base_name + ".zip"
-                download_url = base_url + zip_name
+                download_url = (scans_url if SCANS_MODEL in base_name else base_url) + zip_name
                 os.makedirs(os.path.dirname(model), exist_ok=True)
                 downloaded_zip = os.path.join(os.path.dirname(model), zip_name)
                 download_utils.download_file(download_url, downloaded_zip)

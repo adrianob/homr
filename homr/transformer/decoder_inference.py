@@ -7,6 +7,7 @@ from homr.onnx_providers import gpu_providers
 from homr.simple_logging import eprint
 from homr.threads import session_options
 from homr.transformer.configs import Config
+from homr.transformer.stuck import StuckDetector
 from homr.transformer.vocabulary import EncodedSymbol
 from homr.type_definitions import NDArray
 
@@ -27,6 +28,8 @@ class ScoreDecoder:
         self.io_binding = self.net.io_binding()
         self.max_seq_len = config.max_seq_len
         self.eos_token = config.eos_token
+        # Whether it repeated itself without end the last time
+        self.stuck = False
 
         self.inv_rhythm_vocab = {v: k for k, v in config.rhythm_vocab.items()}
         self.inv_pitch_vocab = {v: k for k, v in config.pitch_vocab.items()}
@@ -73,6 +76,8 @@ class ScoreDecoder:
         context_reduced = kwargs["context"][:, :1]
 
         symbols: list[EncodedSymbol] = []
+        detector = StuckDetector()
+        self.stuck = False
 
         for step in range(self.max_seq_len):
             x_lift = out_lift[:, -1:]  # for all: shape=(1,1)
@@ -144,6 +149,9 @@ class ScoreDecoder:
                 coordinates=attention,
             )
             symbols.append(symbol)
+            if detector.add(symbol):
+                self.stuck = True
+                break
 
             out_lift = np.concatenate((out_lift, lift_sample), axis=-1)
             out_pitch = np.concatenate((out_pitch, pitch_sample), axis=-1)

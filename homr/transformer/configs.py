@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 from typing import Any
@@ -8,9 +9,13 @@ workspace = os.path.join(os.path.dirname(__file__))
 root_dir = os.getcwd()
 
 
+ORIGINAL_MODEL = "pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497"
+# The same, trained further on scans of old prints with their exact notes
+SCANS_MODEL = "pytorch_model_617-scans-1"
+
+
 class FilePaths:
-    def __init__(self) -> None:
-        model_name = "pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497"
+    def __init__(self, model_name: str = ORIGINAL_MODEL) -> None:
         self.encoder_path = os.path.join(
             workspace,
             f"encoder_{model_name}.onnx",
@@ -155,3 +160,10 @@ class Config:
 
 # Initialize the Config class
 default_config = Config()
+
+
+def scans_config(config: Config) -> Config:
+    """The same with the model that learnt from scans"""
+    other = copy.copy(config)
+    other.filepaths = FilePaths(SCANS_MODEL)
+    return other
