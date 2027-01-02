@@ -20,8 +20,9 @@ def parse_staff_tromr(staff: Staff, staff_image: NDArray, config: Config) -> lis
 
 def predict_best(org_image: NDArray, staff: Staff, config: Config) -> list[EncodedSymbol]:
     """
-    Grand staffs are read by the model that learnt from scans. It saw hardly any single staffs, so the
-    original one reads those, and the few grand staffs on which the other repeats itself without end.
+    Grand staffs are read by the model that learnt from scans. It saw hardly any single staffs,
+    so the original one reads those, and the few grand staffs on which the other repeats itself
+    without end.
     """
     global original, of_scans  # noqa: PLW0603
     if staff.is_grandstaff and READ_SCANS:
